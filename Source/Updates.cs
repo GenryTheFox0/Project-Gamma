@@ -38,6 +38,7 @@ internal sealed class UpdateChannel {
         return best;
     }
     static void Download(string url,Stream dest,int max,CancellationToken cancel,Action<int> progress){
+        ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
         var uri=new Uri(url);
         for(int hops=0;hops<5;hops++){
             cancel.ThrowIfCancellationRequested();
@@ -74,6 +75,17 @@ internal sealed class UpdateChannel {
     }
     public static Offer Check(CancellationToken token){
         string repo=Repository();
+        try{
+            string tag=Read("https://raw.githubusercontent.com/"+repo+"/main/update-channel.txt",160,token).Trim();
+            if(!Regex.IsMatch(tag,@"^v\d+\.\d+\.\d+$"))throw new InvalidDataException("Invalid update channel");
+            var version=new Version(tag.Substring(1));
+            if(version<=current)return null;
+            string link="https://github.com/"+repo+"/releases/download/"+tag+"/"+VersionInfo.Asset;
+            return new Offer{version=version,exe=link,signature=link+".sig"};
+        }catch(WebException e){
+            if(e.Response!=null)e.Response.Close();
+            token.ThrowIfCancellationRequested();
+        }
         try{return Choose(Read("https://api.github.com/repos/"+repo+"/releases?per_page=30",4194304,token),repo);}
         catch(WebException err){
             var response=err.Response as HttpWebResponse;
