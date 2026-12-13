@@ -1,0 +1,1574 @@
+diff --git a/include/rex/graphics/d3d12/command_processor.h b/include/rex/graphics/d3d12/command_processor.h
+index 96d362b3e7c1223a54ffec80d607b9484e20887d..23f06f5275a318f9a12da61cffda953819bd3b7f 100644
+--- a/include/rex/graphics/d3d12/command_processor.h
++++ b/include/rex/graphics/d3d12/command_processor.h
+@@ -56,6 +56,7 @@ class D3D12CommandProcessor : public CommandProcessor {
+   void InitializeShaderStorage(const std::filesystem::path& cache_root, uint32_t title_id,
+                                bool blocking) override;
+ 
++  bool GammaAllowsGpuOnly() const;
+   ui::d3d12::D3D12Provider& GetD3D12Provider() const {
+     return *static_cast<ui::d3d12::D3D12Provider*>(graphics_system_->provider());
+   }
+diff --git a/include/rex/graphics/d3d12/shared_memory.h b/include/rex/graphics/d3d12/shared_memory.h
+index 51008187a972c8b4eb6e5769706dff6ea961b895..b6fdc4fe670f24d9da7e543b486b7106c2c668da 100644
+--- a/include/rex/graphics/d3d12/shared_memory.h
++++ b/include/rex/graphics/d3d12/shared_memory.h
+@@ -27,6 +27,7 @@ class D3D12CommandProcessor;
+ 
+ class D3D12SharedMemory : public SharedMemory {
+  public:
++  memory::Memory& GammaMemory() const { return memory(); }
+   D3D12SharedMemory(D3D12CommandProcessor& command_processor, memory::Memory& memory);
+   ~D3D12SharedMemory() override;
+ 
+diff --git a/include/rex/graphics/d3d12/texture_cache.h b/include/rex/graphics/d3d12/texture_cache.h
+index 4d845c7947f10819e919f7d9445a00865e741fae..460aaa3162f80d3d95e5315454f63273540c64f8 100644
+--- a/include/rex/graphics/d3d12/texture_cache.h
++++ b/include/rex/graphics/d3d12/texture_cache.h
+@@ -58,6 +58,7 @@ class D3D12TextureCache final : public TextureCache {
+       xenos::AnisoFilter aniso_filter : 3;  // 17
+       uint32_t mip_min_level : 4;           // 21
+       uint32_t mip_base_map : 1;            // 22
++      uint32_t gamma_material : 1;          // part of the D3D12 sampler cache key
+       // Maximum mip level is in the texture resource itself, but mip_base_map
+       // can be used to limit fetching to mip_min_level.
+     };
+@@ -161,6 +162,10 @@ class D3D12TextureCache final : public TextureCache {
+                                      xenos::TextureFormat& format_out,
+                                      uint32_t* width_unscaled_out = nullptr,
+                                      uint32_t* height_unscaled_out = nullptr);
++  void GammaInvalidateRange(uint32_t address,uint32_t length);
++  void GammaLabSnapshot(bool flush);
++  bool GammaStoreScene(ID3D12Resource* source,uint32_t address,uint32_t w,uint32_t h,
++                       uint32_t pitch,uint32_t length);
+ 
+  protected:
+   bool IsSignedVersionSeparateForFormat(TextureKey key) const override;
+@@ -225,6 +230,13 @@ class D3D12TextureCache final : public TextureCache {
+ 
+   class D3D12Texture final : public Texture {
+    public:
++    int gamma_icon = -1;
++    uint32_t gamma_art_id=0,gamma_grid=0;
++    bool gamma_art_reported=false;
++    void AccountGammaBytes(uint64_t bytes){SetHostMemoryUsage(GetHostMemoryUsage()+bytes);}
++    Microsoft::WRL::ComPtr<ID3D12Resource> gamma_effect;
++    uint32_t gamma_fx_index=UINT32_MAX, gamma_fx_swizzle=0;
++    bool gamma_fx_valid=false, gamma_fx_readable=false, gamma_fx_used=false;
+     union SRVDescriptorKey {
+       uint32_t key;
+       struct {
+@@ -458,6 +470,27 @@ class D3D12TextureCache final : public TextureCache {
+   bool bindless_resources_used_;
+ 
+   Microsoft::WRL::ComPtr<ID3D12RootSignature> load_root_signature_;
++  Microsoft::WRL::ComPtr<ID3D12PipelineState> gamma_effect_pipeline_;
++  bool PrepareGammaEffect(D3D12Texture& texture,uint32_t swizzle);
++  uint32_t gamma_fx_uses_=0;
++  uint32_t gamma_fx_dispatches_=0;
++  uint32_t gamma_art_uses_=0;
++  // A small number of full-size scene colours and half/quarter size layers
++  // can be live between two resolves. No guest VRAM lives in these slots.
++  struct GammaSurface {
++    Microsoft::WRL::ComPtr<ID3D12Resource> target;
++    uint32_t address=0,w=0,h=0,frame=0,pitch=0,length=0;
++    bool valid=false;
++  };
++  GammaSurface gamma_colors_[12]{};
++  struct GammaFetch {
++    uint32_t address=0,w=0,h=0,pitch=0,frame=0;
++  };
++  GammaFetch gamma_reads_[32]{};
++  uint32_t gamma_cursor_=0;
++  Microsoft::WRL::ComPtr<ID3D12Resource> gamma_readbacks_[12];
++  bool GammaReadScene(D3D12Texture& texture);
++  uint32_t gamma_read_count_=0;
+   std::array<Microsoft::WRL::ComPtr<ID3D12PipelineState>, kLoadShaderCount> load_pipelines_;
+   // Load pipelines for resolution-scaled resolve targets.
+   std::array<Microsoft::WRL::ComPtr<ID3D12PipelineState>, kLoadShaderCount> load_pipelines_scaled_;
+diff --git a/src/graphics/d3d12/command_processor.cpp b/src/graphics/d3d12/command_processor.cpp
+index 19874a530dbe3d4bedf78053442d5b34695fef24..5523798f33f864ebbfe325d7f6be5fa86c3a114b 100644
+--- a/src/graphics/d3d12/command_processor.cpp
++++ b/src/graphics/d3d12/command_processor.cpp
+@@ -31,6 +31,8 @@
+ #include <rex/memory/utils.h>
+ #include <rex/ui/d3d12/d3d12_presenter.h>
+ #include <rex/ui/d3d12/d3d12_util.h>
++#include "hulk_frame_probe.h"
++extern "C" __declspec(dllimport) void GammaFinishFrameLab();
+ 
+ REXCVAR_DEFINE_BOOL(d3d12_bindless, true, "GPU/D3D12", "Use bindless resources where available")
+     .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
+@@ -1984,6 +1986,17 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+   kernel::xboxkrnl::VdQueryVideoMode(&video_mode);
+   uint32_t display_width = std::max(uint32_t(1), uint32_t(video_mode.display_width));
+   uint32_t display_height = std::max(uint32_t(1), uint32_t(video_mode.display_height));
++  const bool gamma_qa_3d=hulk_lab::Stats().draws>=1300;
++  static const bool gamma_sample_stages=std::getenv("GAMMA_CAPTURE_LAB")!=nullptr;
++  static int gamma_scene_number=0;
++  if(gamma_sample_stages && gamma_qa_3d && ++gamma_scene_number==std::atoi(std::getenv("GAMMA_CAPTURE_LAB"))){
++    SubmitBarriers();
++    texture_cache_->GammaLabSnapshot(false);
++  }
++  hulk_lab::Stats().Swap(frontbuffer_width, frontbuffer_height,
++                         frontbuffer_width_unscaled, frontbuffer_height_unscaled,
++                         source_width_scaled, source_height_scaled, guest_output_width,
++                         guest_output_height, display_width, display_height);
+ 
+   presenter->RefreshGuestOutput(
+       guest_output_width, guest_output_height, display_width, display_height,
+@@ -2254,6 +2267,28 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+   // End the frame even if did not present for any reason (the image refresher
+   // was not called), to prevent leaking per-frame resources.
+   EndSubmission(true);
++  static const int lab_target=[] {
++    const char* val=std::getenv("GAMMA_CAPTURE_LAB");
++    return val ? std::clamp(std::atoi(val),1,800) : 0;
++  }();
++  if(lab_target){
++    static int frames=0;
++    static bool done=false;
++    if(!done && gamma_qa_3d && ++frames>=lab_target){
++      ui::RawImage image;
++      if(presenter->CaptureGuestOutput(image) && image.stride==image.width*4u){
++        texture_cache_->GammaLabSnapshot(true);
++        if(auto* f=std::fopen("gamma-frame.rgba","wb")){
++          const auto len=size_t(image.height)*image.stride;
++          done=std::fwrite(image.data.data(),1,len,f)==len;
++          std::fclose(f);
++          if(done)REXGPU_WARN("GAMMA LAB: capture {}x{} at swap {} 3D frame {}",
++              image.width,image.height,hulk_lab::Stats().swaps,frames);
++        }
++      }
++    }
++    if(done || hulk_lab::Stats().frame>=3600)GammaFinishFrameLab();
++  }
+ }
+ 
+ void D3D12CommandProcessor::OnPrimaryBufferEnd() {
+@@ -2326,6 +2361,16 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+   }
+   bool memexport_used_pixel = pixel_shader && (pixel_shader->memexport_eM_written() != 0);
+   bool memexport_used = memexport_used_vertex || memexport_used_pixel;
++  if(pixel_shader && texture_cache_->IsDrawResolutionScaled()
++     && hulk_lab::Stats().enabled && regs.Get<reg::RB_SURFACE_INFO>().surface_pitch==1280) {
++    if(hulk_lab::Stats().log && pixel_shader->ucode_data_hash()==0x5C116C0F3A34DE24ull){
++      static unsigned probes=0;
++      if(probes++<4){
++        const auto f=[&](uint32_t c,int i){return regs.Get<float>(XE_GPU_REG_SHADER_CONSTANT_000_X+(256+c)*4+i);};
++        REXGPU_WARN("GAMMA GRID: c21={} {} {} {} c255={} {} {} {}",f(21,0),f(21,1),f(21,2),f(21,3),f(255,0),f(255,1),f(255,2),f(255,3));
++      }
++    }
++  }
+ 
+   if (!BeginSubmission(true)) {
+     return false;
+@@ -2458,6 +2503,24 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+   scissor.offset[1] *= draw_resolution_scale_y;
+   scissor.extent[0] *= draw_resolution_scale_x;
+   scissor.extent[1] *= draw_resolution_scale_y;
++  hulk_lab::Stats().Draw(viewport_info.xy_extent[0], viewport_info.xy_extent[1],
++                         scissor.extent[0], scissor.extent[1]);
++  static const bool trace_passes=std::getenv("GAMMA_CAPTURE_LAB")!=nullptr;
++  if(trace_passes && hulk_lab::Stats().log && hulk_lab::Stats().draws>=1000){
++    static unsigned samples=0;
++    if(samples++<640){
++      const auto si=regs.Get<reg::RB_SURFACE_INFO>();
++      std::ostringstream slots;
++      for(uint32_t t=0;t<32;++t) if(used_texture_mask&(1u<<t)){
++        auto f=regs.GetTextureFetch(t);
++        slots<<' '<<t<<'='<<std::hex<<(f.dword_1&0xfffff000u)<<std::dec;
++      }
++      REXGPU_WARN("GAMMA DRAW: {} {:016X} {:016X} vp={}x{} sc={}x{} pitch={} msaa={} color={:08X} src={}",
++        hulk_lab::Stats().draws,vertex_shader->ucode_data_hash(),pixel_shader?pixel_shader->ucode_data_hash():0,
++        viewport_info.xy_extent[0],viewport_info.xy_extent[1],scissor.extent[0],scissor.extent[1],
++        uint32_t(si.surface_pitch),uint32_t(si.msaa_samples),regs[XE_GPU_REG_RB_COLOR_INFO],slots.str());
++    }
++  }
+ 
+   // Update viewport, scissor, blend factor and stencil reference.
+   UpdateFixedFunctionState(viewport_info, scissor, primitive_polygonal, normalized_depth_control);
+@@ -2870,6 +2933,10 @@ bool D3D12CommandProcessor::IssueDraw_MemexportReadbackFastPath(uint32_t total_s
+   return true;
+ }
+ 
++bool D3D12CommandProcessor::GammaAllowsGpuOnly() const {
++  return GetReadbackResolveMode(REXCVAR_GET(d3d12_readback_resolve)) == ReadbackResolveMode::kDisabled;
++}
++
+ bool D3D12CommandProcessor::IssueCopy() {
+ #if XE_GPU_FINE_GRAINED_DRAW_SCOPES
+   SCOPE_profile_cpu_f("gpu");
+diff --git a/src/graphics/d3d12/render_target_cache.cpp b/src/graphics/d3d12/render_target_cache.cpp
+index dd321a5f5820d7f1f0d5958a7d66485e7403669a..fecc7b050e20c2107cb98baa8873fe6d4fb8794b 100644
+--- a/src/graphics/d3d12/render_target_cache.cpp
++++ b/src/graphics/d3d12/render_target_cache.cpp
+@@ -12,6 +12,7 @@
+ #include "thirdparty/dxbc/DXBCChecksum.h"
+ 
+ #include <algorithm>
++#include "hulk_frame_probe.h"
+ #include <array>
+ #include <cstdint>
+ #include <cstring>
+@@ -1185,6 +1186,49 @@ bool D3D12RenderTargetCache::Resolve(const memory::Memory& memory, D3D12SharedMe
+   // Copying.
+   bool copied = false;
+   if (resolve_info.copy_dest_extent_length) {
++    texture_cache.GammaInvalidateRange(resolve_info.copy_dest_extent_start,resolve_info.copy_dest_extent_length);
++    // Keep clears and cache invalidation common to both paths. Narrow colour
++    // resolves can stay entirely in host textures once their reader is known.
++    static const bool gamma_direct=std::getenv("GAMMA_NATIVE_COLOR")!=nullptr;
++    if(gamma_direct && draw_resolution_scaled && GetPath()==Path::kHostRenderTargets &&
++       hulk_lab::Stats().enabled && resolve_info.copy_dest_info.value==0x01000302u &&
++       !resolve_info.coordinate_info.edram_offset_x_div_8 &&
++       !resolve_info.coordinate_info.edram_offset_y_div_8 &&
++       !resolve_info.copy_dest_coordinate_info.offset_x_div_8 &&
++       !resolve_info.copy_dest_coordinate_info.offset_y_div_8 &&
++       resolve_info.copy_dest_extent_start==resolve_info.copy_dest_base &&
++       command_processor_.GammaAllowsGpuOnly()) {
++      uint32_t base,used,rows,pitch;
++      resolve_info.GetCopyEdramTileSpan(base,used,rows,pitch);
++      GetResolveCopyRectanglesToDump(base,used,rows,pitch,dump_rectangles_);
++      if(dump_rectangles_.size()==1) {
++        const auto& rect=dump_rectangles_.front();
++        auto* rt=static_cast<D3D12RenderTarget*>(rect.render_target);
++        const uint32_t w=resolve_info.coordinate_info.width_div_8*8,h=resolve_info.height_div_8*8;
++        if(rt && !rt->key().is_depth && !rt->key().resource_format &&
++           rt->key().msaa_samples==xenos::MsaaSamples::k1X &&
++           rt->key().base_tiles==base && rt->key().GetPitchTiles()==pitch &&
++           !rect.row_first && !rect.row_first_start && rect.row_last_end==used && rect.rows==rows &&
++           w>=80 && w<=1280) {
++          command_processor_.PushTransitionBarrier(rt->resource(),
++              rt->SetResourceState(D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE),
++              D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
++          copied=texture_cache.GammaStoreScene(rt->resource(),resolve_info.copy_dest_base,w,h,
++               resolve_info.copy_dest_coordinate_info.pitch_aligned_div_32,resolve_info.copy_dest_extent_length);
++          if(copied) {
++            written_address_out=resolve_info.copy_dest_extent_start;
++            written_length_out=resolve_info.copy_dest_extent_length;
++            texture_cache.MarkRangeAsResolved(written_address_out,written_length_out);
++            hulk_lab::Stats().Resolve(w,h,resolve_info.copy_dest_base,6,true);
++            static uint32_t bypassed=0;
++            if(hulk_lab::Stats().log && (++bypassed<=14 || bypassed%1200==0))
++              REXGPU_WARN("GAMMA BYPASS: {} GPU-only resolves. {:08X} {}x{}",bypassed,written_address_out,w,h);
++          }
++        }
++      }
++    }
++  }
++  if (resolve_info.copy_dest_extent_length && !copied) {
+     draw_util::ResolveCopyShaderConstants copy_shader_constants;
+     uint32_t copy_group_count_x, copy_group_count_y;
+     draw_util::ResolveCopyShaderIndex copy_shader =
+@@ -1205,6 +1249,9 @@ bool D3D12RenderTargetCache::Resolve(const memory::Memory& memory, D3D12SharedMe
+             ++direct_resolve_fallback_count_;
+           }
+         }
++        hulk_lab::Stats().Resolve(resolve_info.coordinate_info.width_div_8*8u,
++            resolve_info.height_div_8*8u,resolve_info.copy_dest_base,
++            unsigned(resolve_info.copy_dest_info.copy_dest_format),direct_resolved);
+         if (!direct_resolved) {
+           // Dump the current contents of the render targets owning the affected
+           // range to edram_buffer_.
+@@ -5550,6 +5597,24 @@ bool D3D12RenderTargetCache::TryResolveCopyDirectly(const draw_util::ResolveInfo
+   resolve_info.GetCopyEdramTileSpan(dump_base, dump_row_length_used, dump_rows, dump_pitch);
+   GetResolveCopyDispatchesToDump(dump_base, dump_row_length_used, dump_rows, dump_pitch,
+                                  dump_rectangles_, direct_resolve_dispatches_);
++  if (hulk_lab::Stats().log && hulk_lab::Stats().draws>=1000) {
++    static int samples=0;
++    if(samples++<32) {
++      for (const auto& rect:dump_rectangles_) {
++        const auto* rt=static_cast<const D3D12RenderTarget*>(rect.render_target);
++        if(!rt)continue;
++        const auto desc=rt->resource()->GetDesc();
++        const auto& ri=resolve_info;
++        REXGPU_WARN("GAMMA MAP: {:08X} {}x{} dest={:08X} source={:X} {}x{} samples={} rt={} base={}/{} tiles={}x{} pitch={}/{} areas={} srcxy={},{} dstxy={},{}",
++          ri.copy_dest_base,uint32_t(ri.coordinate_info.width_div_8*8),ri.height_div_8*8,
++          ri.copy_dest_info.value,uint32_t(desc.Format),desc.Width,desc.Height,desc.SampleDesc.Count,
++          uint32_t(rt->key().resource_format),uint32_t(rt->key().base_tiles),dump_base,dump_row_length_used,dump_rows,
++          rt->key().GetPitchTiles(),dump_pitch,dump_rectangles_.size(),uint32_t(ri.coordinate_info.edram_offset_x_div_8),
++          uint32_t(ri.coordinate_info.edram_offset_y_div_8),uint32_t(ri.copy_dest_coordinate_info.offset_x_div_8),
++          uint32_t(ri.copy_dest_coordinate_info.offset_y_div_8));
++      }
++    }
++  }
+   if (direct_resolve_dispatches_.empty()) {
+     return false;
+   }
+diff --git a/src/graphics/d3d12/texture_cache.cpp b/src/graphics/d3d12/texture_cache.cpp
+index 2be0e8eec88a419b06ad34354ae738a0c286b87f..7bd6f8e85e6660ce923581ef85518e4f2f6d222b 100644
+--- a/src/graphics/d3d12/texture_cache.cpp
++++ b/src/graphics/d3d12/texture_cache.cpp
+@@ -31,6 +31,11 @@
+ #include <rex/math.h>
+ #include <rex/ui/d3d12/d3d12_upload_buffer_pool.h>
+ #include <rex/ui/d3d12/d3d12_util.h>
++#include <rex/system/xmemory.h>
++#include "gamma_texture_keys.h"
++#include "hulk_frame_probe.h"
++#include "gamma_fx_assets.h"
++#include "gamma_upscale_effects_cs.h"
+ 
+ namespace rex::graphics::d3d12 {
+ 
+@@ -374,6 +379,7 @@ D3D12TextureCache::D3D12TextureCache(const RegisterFile& register_file,
+       bindless_resources_used_(bindless_resources_used) {}
+ 
+ D3D12TextureCache::~D3D12TextureCache() {
++  GammaIcons().clear(command_processor_);
+   // While the texture descriptor cache still exists (referenced by
+   // ~D3D12Texture), destroy all textures.
+   DestroyAllTextures(true);
+@@ -558,6 +564,11 @@ bool D3D12TextureCache::Initialize() {
+   }
+ 
+   // Create the loading pipelines.
++  if(hulk_lab::Stats().enabled && bindless_resources_used_) {
++    gamma_effect_pipeline_.Attach(ui::d3d12::util::CreateComputePipeline(
++        device,gamma_upscale_effects_cs,sizeof(gamma_upscale_effects_cs),load_root_signature_.Get()));
++    if(!gamma_effect_pipeline_)REXGPU_WARN("GAMMA: no effect pipeline, using original samples");
++  }
+   for (size_t i = 0; i < kLoadShaderCount; ++i) {
+     const D3D12_SHADER_BYTECODE& current_load_shader_code = load_shader_code[i];
+     if (!current_load_shader_code.pShaderBytecode) {
+@@ -647,6 +658,9 @@ bool D3D12TextureCache::Initialize() {
+ 
+ void D3D12TextureCache::ClearCache() {
+   TextureCache::ClearCache();
++  for(auto& c:gamma_colors_)c=GammaSurface{};
++  for(auto& r:gamma_reads_)r=GammaFetch{};
++  gamma_cursor_=0;
+ 
+   // Clear texture descriptor cache.
+   srv_descriptor_cache_free_.clear();
+@@ -697,12 +711,123 @@ void D3D12TextureCache::EndFrame() {
+   }
+ }
+ 
++#include "gamma_scene_cache.inc"
++bool D3D12TextureCache::PrepareGammaEffect(D3D12Texture& tex,uint32_t swizzle) {
++  if(!gamma_effect_pipeline_)return false;
++  const auto& key=tex.key();
++  const bool art=tex.gamma_art_id!=0;
++  const uint32_t w=key.GetWidth()*(key.scaled_resolve ? draw_resolution_scale_x() : 1);
++  const uint32_t h=key.GetHeight()*(key.scaled_resolve ? draw_resolution_scale_y() : 1);
++  if((art && key.scaled_resolve) || key.GetDepthOrArraySize()!=1 ||
++     key.dimension!=xenos::DataDimension::k2DOrStacked)return false;
++  if(!art && (uint32_t(key.format)!=6 || key.mip_max_level ||
++      !hulk_lab::Stats().Small(key.base_page<<12,key.GetWidth(),key.GetHeight())))return false;
++  if(tex.gamma_effect&&swizzle!=tex.gamma_fx_swizzle)return false;
++  if(tex.gamma_fx_valid)return true;
++  auto* source=tex.resource();
++  auto desc=source->GetDesc();
++  if(desc.Width!=w||desc.Height!=h||desc.DepthOrArraySize!=1||desc.SampleDesc.Count!=1)return false;
++  if(art) {
++    if(desc.Format!=DXGI_FORMAT_BC3_UNORM && desc.Format!=DXGI_FORMAT_BC2_UNORM &&
++       desc.Format!=DXGI_FORMAT_BC1_UNORM)return false;
++  } else if(desc.Format!=DXGI_FORMAT_R8G8B8A8_TYPELESS && desc.Format!=DXGI_FORMAT_R8G8B8A8_UNORM)return false;
++  const auto source_format=art ? desc.Format : DXGI_FORMAT_R8G8B8A8_UNORM;
++  const uint32_t source_levels=art ? desc.MipLevels : 1;
++  auto* device=command_processor_.GetD3D12Provider().GetDevice();
++  // Some EoR allocations include four padded rows. Preserve the normalized
++  // texture footprint, including any padding used by the original shader.
++  static const bool ultra=[] {
++    const char* mode=std::getenv("GAMMA_FX_MODE");
++    return mode && std::strcmp(mode,"2160")==0;
++  }();
++  const uint32_t extra_levels=art ? (ultra?2u:1u) : 0u;
++  const uint32_t scale=art ? (1u<<extra_levels) : ((ultra?3840u:1920u)/w);
++  if(scale<2 || scale*w>4096 || scale*h>4096)return false;
++  const uint32_t levels=source_levels+extra_levels;
++  if(!source_levels || levels>13)return false;
++  const uint32_t dw=w*scale,dh=h*scale;
++  if(!tex.gamma_effect){
++    desc.Width=dw;desc.Height=dh;desc.MipLevels=UINT16(levels);desc.Alignment=0;
++    desc.Format=DXGI_FORMAT_R8G8B8A8_UNORM;desc.Flags=D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
++    D3D12_HEAP_PROPERTIES heap{};heap.Type=D3D12_HEAP_TYPE_DEFAULT;
++    heap.CreationNodeMask=heap.VisibleNodeMask=1;
++    if(FAILED(device->CreateCommittedResource(&heap,D3D12_HEAP_FLAG_NONE,&desc,
++        D3D12_RESOURCE_STATE_UNORDERED_ACCESS,nullptr,IID_PPV_ARGS(tex.gamma_effect.GetAddressOf()))))return false;
++    tex.gamma_fx_index=command_processor_.RequestPersistentViewBindlessDescriptor();
++    if(tex.gamma_fx_index==UINT32_MAX){tex.gamma_effect.Reset();return false;}
++    tex.AccountGammaBytes(device->GetResourceAllocationInfo(0,1,&desc).SizeInBytes);
++    tex.gamma_fx_swizzle=swizzle;
++    D3D12_SHADER_RESOURCE_VIEW_DESC view{};
++    view.Format=desc.Format;view.ViewDimension=D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
++    view.Shader4ComponentMapping=swizzle|D3D12_SHADER_COMPONENT_MAPPING_ALWAYS_SET_BIT_AVOIDING_ZEROMEM_MISTAKES;
++    view.Texture2DArray.MipLevels=levels;view.Texture2DArray.ArraySize=1;
++    device->CreateShaderResourceView(tex.gamma_effect.Get(),&view,GetTextureDescriptorCPUHandle(tex.gamma_fx_index));
++    if(!art && hulk_lab::Stats().log)REXGPU_WARN("GAMMA FX: {:08X} colour {}x{} -> {}x{}, view {}",
++      uint32_t(key.base_page<<12),w,h,dw,dh,tex.gamma_fx_index);
++  }
++  ui::d3d12::util::DescriptorCpuGpuHandlePair table[14];
++  if(!command_processor_.RequestOneUseSingleViewDescriptors(1+levels,table))return false;
++  D3D12_SHADER_RESOURCE_VIEW_DESC input{};
++  input.Format=source_format;input.ViewDimension=D3D12_SRV_DIMENSION_TEXTURE2D;
++  input.Shader4ComponentMapping=D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
++  input.Texture2D.MipLevels=source_levels;
++  device->CreateShaderResourceView(source,&input,table[0].first);
++  D3D12_UNORDERED_ACCESS_VIEW_DESC output{};
++  output.Format=DXGI_FORMAT_R8G8B8A8_UNORM;output.ViewDimension=D3D12_UAV_DIMENSION_TEXTURE2D;
++  for(uint32_t level=0;level<levels;level++){
++    output.Texture2D.MipSlice=level;
++    device->CreateUnorderedAccessView(tex.gamma_effect.Get(),nullptr,&output,table[level+1].first);
++  }
++  const auto read_state=D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE|D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
++  command_processor_.PushTransitionBarrier(source,tex.SetResourceState(read_state),read_state);
++  if(tex.gamma_fx_readable)command_processor_.PushTransitionBarrier(tex.gamma_effect.Get(),read_state,
++                                               D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
++  command_processor_.SubmitBarriers();
++  auto& cmd=command_processor_.GetDeferredCommandList();
++  command_processor_.SetExternalPipeline(gamma_effect_pipeline_.Get());
++  cmd.D3DSetComputeRootSignature(load_root_signature_.Get());
++  cmd.D3DSetComputeRootDescriptorTable(1,table[0].second);
++  // Only the added magnification levels need reconstruction. Preserve every
++  // original mip (including artist alpha) for distance and anisotropic taps.
++  for(uint32_t level=0;level<levels;level++){
++    const uint32_t mip=level>extra_levels ? level-extra_levels : 0;
++    const uint32_t ow=std::max(1u,dw>>level), oh=std::max(1u,dh>>level);
++    uint32_t constants[6]={std::max(1u,w>>mip),std::max(1u,h>>mip),ow,oh,tex.gamma_grid,mip};
++    cmd.D3DSetComputeRoot32BitConstants(0,6,constants,0);
++    cmd.D3DSetComputeRootDescriptorTable(2,table[level+1].second);
++    cmd.D3DDispatch((ow+7)/8,(oh+7)/8,1);
++  }
++  command_processor_.PushTransitionBarrier(tex.gamma_effect.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS,read_state);
++  command_processor_.SubmitBarriers();
++  tex.gamma_fx_readable=tex.gamma_fx_valid=true;
++  gamma_fx_dispatches_+=levels;
++  return true;
++}
++
+ void D3D12TextureCache::RequestTextures(uint32_t used_texture_mask) {
+ #if XE_GPU_FINE_GRAINED_DRAW_SCOPES
+   SCOPE_profile_cpu_f("gpu");
+ #endif  // XE_GPU_FINE_GRAINED_DRAW_SCOPES
+ 
+   TextureCache::RequestTextures(used_texture_mask);
++  if (bindless_resources_used_) {
++    uint32_t mask = used_texture_mask, slot;
++    while (rex::bit_scan_forward(mask, &slot)) {
++      mask &= ~(1u << slot);
++      const auto* binding=GetValidTextureBinding(slot);
++      if(binding&&binding->texture) {
++        auto* current=static_cast<D3D12Texture*>(binding->texture);
++        const uint32_t width=current->key().GetWidth();
++        current->gamma_fx_used=gamma_effect_pipeline_ && (current->gamma_art_id ||
++            ((width==320||width==160||width==80) &&
++             register_file().Get<reg::RB_SURFACE_INFO>().surface_pitch>=1200)) &&
++            PrepareGammaEffect(*current,binding->host_swizzle);
++        int icon=current->gamma_icon;
++        if(icon>=0)GammaIcons().prepare(icon,command_processor_,
++          [this](uint32_t view){return GetTextureDescriptorCPUHandle(view);});
++      }
++    }
++  }
+ 
+   // Pre-create 3D-as-2D wrappers before draw setup. Wrapper loading may bind
+   // compute pipelines and must happen in the texture request phase.
+@@ -906,6 +1031,26 @@ uint32_t D3D12TextureCache::GetActiveTextureBindlessSRVIndex(
+     } else {
+       descriptor_index = host_shader_binding.is_signed ? d3d12_binding.descriptor_index_signed
+                                                        : d3d12_binding.descriptor_index;
++      if (binding->texture && !host_shader_binding.is_signed) {
++        auto* current=static_cast<D3D12Texture*>(binding->texture);
++        if(current->gamma_fx_used && current->gamma_fx_valid && current->gamma_fx_swizzle==binding->host_swizzle) {
++          descriptor_index=current->gamma_fx_index;
++          if(current->gamma_art_id && hulk_lab::Stats().log){
++            ++gamma_art_uses_;
++            if(!current->gamma_art_reported){
++              const auto d=current->gamma_effect->GetDesc();
++              REXGPU_WARN("GAMMA ART: {:08X} {}x{} -> {}x{} grid={} levels={} use={}",
++                 current->gamma_art_id,current->key().GetWidth(),current->key().GetHeight(),
++                 d.Width,d.Height,current->gamma_grid,d.MipLevels,gamma_art_uses_);
++              current->gamma_art_reported=true;
++            }
++          }
++          if(hulk_lab::Stats().log && (++gamma_fx_uses_==1 || gamma_fx_uses_%600==0))
++            REXGPU_WARN("GAMMA FX: {} enhanced bindings, {} compute passes",gamma_fx_uses_,gamma_fx_dispatches_);
++        }
++        int icon=static_cast<D3D12Texture*>(binding->texture)->gamma_icon;
++        if(icon>=0)descriptor_index=GammaIcons().select(icon,descriptor_index);
++      }
+     }
+   }
+   if (descriptor_index == UINT32_MAX) {
+@@ -987,6 +1132,32 @@ D3D12TextureCache::SamplerParameters D3D12TextureCache::GetSamplerParameters(
+     parameters.mip_linear = mip_filter == xenos::TextureFilter::kLinear;
+   }
+   parameters.mip_base_map = mip_base_map;
++  auto& stats=hulk_lab::Stats();
++  if(stats.enabled) {
++    const auto* active=GetValidTextureBinding(binding.fetch_constant);
++    if(active && active->texture && active->key.dimension==xenos::DataDimension::k2DOrStacked &&
++       active->key.GetDepthOrArraySize()==1) {
++      const auto& key=active->key;
++      const auto w=key.GetWidth(),h=key.GetHeight(),fmt=uint32_t(key.format);
++      if(static_cast<D3D12Texture*>(active->texture)->gamma_art_id) {
++        parameters.mag_linear=1;parameters.min_linear=1;
++        if(has_mips && !mip_base_map)parameters.mip_linear=1;
++      }
++      // Colour-only reconstruction. Checking the live resolve address avoids
++      // applying this to unrelated textures that happen to be the same size.
++      if(!has_mips && fmt==6 && stats.Small(key.base_page<<12,w,h)){
++        ++stats.effects;
++        if(!parameters.mag_linear || !parameters.min_linear)++stats.adjusted;
++        parameters.mag_linear=1;parameters.min_linear=1;
++      }
++      if(has_mips && !mip_base_map && min_mag_linear && w>=128 && h>=128 &&
++         (fmt==18||fmt==19||fmt==20) && key.mip_max_level>=3) {
++        ++stats.world;
++        parameters.gamma_material=1;
++        parameters.mip_linear=1;
++      }
++    }
++  }
+ 
+   return parameters;
+ }
+@@ -1027,7 +1198,7 @@ void D3D12TextureCache::WriteSampler(SamplerParameters parameters,
+   desc.AddressV = kAddressModeMap[uint32_t(parameters.clamp_y)];
+   desc.AddressW = kAddressModeMap[uint32_t(parameters.clamp_z)];
+   // LOD biasing is performed in shaders.
+-  desc.MipLODBias = 0.0f;
++  desc.MipLODBias = parameters.gamma_material ? -0.375f : 0.0f;
+   desc.ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER;
+   switch (parameters.border_color) {
+     case xenos::BorderColor::k_ABGR_White:
+@@ -1424,6 +1595,7 @@ D3D12TextureCache::D3D12Texture::D3D12Texture(D3D12TextureCache& texture_cache,
+ 
+ D3D12TextureCache::D3D12Texture::~D3D12Texture() {
+   auto& d3d12_texture_cache = static_cast<D3D12TextureCache&>(texture_cache());
++  if(gamma_fx_index!=UINT32_MAX)d3d12_texture_cache.ReleaseTextureDescriptor(gamma_fx_index);
+   for (const auto& descriptor_pair : srv_descriptors_) {
+     d3d12_texture_cache.ReleaseTextureDescriptor(descriptor_pair.second);
+   }
+@@ -1563,6 +1735,42 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
+   TextureKey texture_key = d3d12_texture.key();
+ 
+   DeferredCommandList& command_list = command_processor_.GetDeferredCommandList();
++  if(load_base||load_mips)d3d12_texture.gamma_fx_valid=false;
++  static const bool trace_loads=std::getenv("GAMMA_CAPTURE_LAB")!=nullptr;
++  if(trace_loads && load_base && hulk_lab::Stats().log && hulk_lab::Stats().draws>1000 &&
++     texture_key.scaled_resolve) {
++    static int checks=0;
++    if(checks++<46)REXGPU_WARN("GAMMA LOAD: {:08X} {}x{} pitch={} format={} endian={} tiled={} mip={}",
++      uint32_t(texture_key.base_page<<12),texture_key.GetWidth(),texture_key.GetHeight(),
++      uint32_t(texture_key.pitch),uint32_t(texture_key.format),uint32_t(texture_key.endianness),
++      uint32_t(texture_key.tiled),uint32_t(texture_key.mip_max_level));
++  }
++  if(load_base) {
++    d3d12_texture.gamma_art_id=0;
++    d3d12_texture.gamma_grid=0;
++    d3d12_texture.gamma_art_reported=false;
++    d3d12_texture.gamma_icon=-1;
++    if(texture_key.scaled_resolve && !texture_key.mip_max_level && GammaReadScene(d3d12_texture))return true;
++  }
++  if(load_base && bindless_resources_used_ && texture_key.base_page && !texture_key.scaled_resolve) {
++    const uint32_t w=texture_key.GetWidth(),h=texture_key.GetHeight();
++    const uint32_t fmt=uint32_t(texture_key.format);
++    if(gamma_effect_pipeline_ && fmt>=18 && fmt<=20 && w>=32 && h>=32 &&
++       texture_key.GetDepthOrArraySize()==1 && texture_key.dimension==xenos::DataDimension::k2DOrStacked) {
++      auto& mem=static_cast<D3D12SharedMemory&>(shared_memory()).GammaMemory();
++      const uint32_t address=texture_key.base_page<<12;
++      if(address<SharedMemory::kBufferSize){
++        const auto* item=GammaFxLibraryInstance().match(mem.TranslatePhysical(address),w,h,fmt,
++            uint32_t(SharedMemory::kBufferSize-address));
++        if(item){d3d12_texture.gamma_art_id=item->id;d3d12_texture.gamma_grid=item->grid;}
++      }
++    }
++    if((w==32&&h==32)||(w==256&&h==64)) {
++      auto& mem=static_cast<D3D12SharedMemory&>(shared_memory()).GammaMemory();
++      const auto* bytes=mem.TranslatePhysical(texture_key.base_page<<12);
++      d3d12_texture.gamma_icon=GammaIcons().find(bytes,w,h);
++    }
++  }
+   ID3D12Device* device = command_processor_.GetD3D12Provider().GetDevice();
+ 
+   // Get the pipeline.
+diff --git a/src/graphics/pipeline/shader/dxbc_translator.cpp b/src/graphics/pipeline/shader/dxbc_translator.cpp
+index 2c31a0e865855fe48e9fe6808e3f49c0ee4367e5..06f9188372e2562f73a7465a0979c38dfcb4b0c1 100644
+--- a/src/graphics/pipeline/shader/dxbc_translator.cpp
++++ b/src/graphics/pipeline/shader/dxbc_translator.cpp
+@@ -666,6 +666,21 @@ void DxbcShaderTranslator::StartPixelShader() {
+       a_.OpMul(dxbc::Dest::R(param_gen_temp, resolution_scaled_axes), dxbc::Src::R(param_gen_temp),
+                dxbc::Src::LF(1.0f / draw_resolution_scale_x_, 1.0f / draw_resolution_scale_y_, 1.0f,
+                              1.0f));
++      // EoR's two colour/depth passes use c255=(1.5,4,.25,-3) to exchange
++      // positions 1 and 2 in each four-pixel group. The permutation must
++      // cancel when applied twice. Keep the interpolated high-res UVs.
++      if (current_shader().ucode_data_hash() == 0x5C116C0F3A34DE24ull &&
++          std::getenv("GAMMA_PROFILE") && !std::getenv("GAMMA_COMPAT")) {
++        if (std::getenv("GAMMA_NATIVE_COLOR")) {
++          // Host-colour mode keeps the same UV on either side of the
++          // particle layer. Zero the permutation phase, not the sampled
++          // colour or depth. The original guest draw remains active.
++          a_.OpMov(dxbc::Dest::R(param_gen_temp, resolution_scaled_axes),dxbc::Src::LF(0.0f));
++        } else {
++          a_.OpRoundNI(dxbc::Dest::R(param_gen_temp, resolution_scaled_axes),
++                       dxbc::Src::R(param_gen_temp));
++        }
++      }
+     }
+     if (shader_modification.pixel.param_gen_point) {
+       // A point - always front-facing (the upper bit of X is 0), not a line
+diff --git a/src/input/input_system.cpp b/src/input/input_system.cpp
+index 813bb1c993939a7eab44772705367d24fba43f74..2b705a479f75263391325220474ef142ed21a58d 100644
+--- a/src/input/input_system.cpp
++++ b/src/input/input_system.cpp
+@@ -23,6 +23,10 @@
+ #include <rex/input/state_merge.h>
+ #include <rex/input/xinput/xinput_input_driver.h>
+ #include <rex/logging.h>
++#include "../ui/gamma_prefs.h"
++extern "C" __declspec(dllexport) int GammaUseKeys() {
++  return gamma_pc::Enabled() && gamma_pc::kb.load();
++}
+ 
+ REXCVAR_DEFINE_STRING(input_backend, "sdl", "Input", "Input backend: sdl, xinput")
+     .allowed({"sdl", "xinput"});
+@@ -234,6 +238,12 @@ X_RESULT InputSystem::GetState(uint32_t user_index, X_INPUT_STATE* out_state) {
+       continue;
+     }
+     active_devices_.Observe(user_index, id, state.gamepad);
++    if(user_index==0 && gamma_pc::Enabled()) {
++      const auto* info=DeviceInfoFor(id);
++      const auto& a=state.gamepad;
++      if(info)gamma_pc::Observe(info->synthetic,a.buttons,a.left_trigger,a.right_trigger,
++                                a.thumb_lx,a.thumb_ly,a.thumb_rx,a.thumb_ry);
++    }
+     if (!any) {
+       merged = state;
+       any = true;
+diff --git a/src/input/mnk/mnk_input_driver.cpp b/src/input/mnk/mnk_input_driver.cpp
+index 3f9422dd46ddbf6e32d163cd54cacf2ef7908ca7..334bb58084d36feb2f70a4ccd9b982214fcdaae8 100644
+--- a/src/input/mnk/mnk_input_driver.cpp
++++ b/src/input/mnk/mnk_input_driver.cpp
+@@ -9,6 +9,8 @@
+  *              See LICENSE file in the project root for full license text.
+  */
+ #include <rex/input/mnk/mnk_input_driver.h>
++#include "../../ui/gamma_prefs.h"
++#include "gamma_camera.h"
+ 
+ #include <rex/cvar.h>
+ #include <rex/input/input.h>
+@@ -30,8 +32,8 @@ REXCVAR_DEFINE_BOOL(mnk_mouse, false, "Input",
+ REXCVAR_DEFINE_DOUBLE(mnk_sensitivity, 1.0, "Input", "Mouse sensitivity for right stick")
+     .range(0.01, 10.0);
+ 
+-REXCVAR_DEFINE_STRING(keybind_a, "Semicolon,Space", "Input/Keybinds/Controller", "A button");
+-REXCVAR_DEFINE_STRING(keybind_b, "Quote,Backspace", "Input/Keybinds/Controller", "B button");
++REXCVAR_DEFINE_STRING(keybind_a, "Space,Return", "Input/Keybinds/Controller", "A button");
++REXCVAR_DEFINE_STRING(keybind_b, "RMB,E,Backspace", "Input/Keybinds/Controller", "B button");
+ REXCVAR_DEFINE_STRING(keybind_x, "L", "Input/Keybinds/Controller", "X button");
+ REXCVAR_DEFINE_STRING(keybind_y, "P", "Input/Keybinds/Controller", "Y button");
+ REXCVAR_DEFINE_STRING(keybind_left_trigger, "Q,I", "Input/Keybinds/Controller", "Left trigger");
+@@ -55,7 +57,7 @@ REXCVAR_DEFINE_STRING(keybind_dpad_left, "Shift+Left", "Input/Keybinds/Controlle
+ REXCVAR_DEFINE_STRING(keybind_dpad_right, "Shift+Right", "Input/Keybinds/Controller",
+                       "D-pad right");
+ REXCVAR_DEFINE_STRING(keybind_back, "Z,Tab", "Input/Keybinds/Controller", "Back button");
+-REXCVAR_DEFINE_STRING(keybind_start, "X,Return", "Input/Keybinds/Controller", "Start button");
++REXCVAR_DEFINE_STRING(keybind_start, "Escape", "Input/Keybinds/Controller", "Start button");
+ REXCVAR_DEFINE_STRING(keybind_guide, "", "Input/Keybinds/Controller", "Guide button");
+ 
+ namespace rex::input::mnk {
+@@ -333,9 +335,16 @@ X_RESULT MnkInputDriver::GetDeviceState(DeviceId id, X_INPUT_STATE* out_state) {
+ 
+   if (REXCVAR_GET(mnk_mouse) && IsMouseLookActive()) {
+     double sensitivity = REXCVAR_GET(mnk_sensitivity);
+-    constexpr double kBaseScale = 200.0;
+-    rx += static_cast<int32_t>(double(mouse_dx_) * sensitivity * kBaseScale);
+-    ry += static_cast<int32_t>(double(-mouse_dy_) * sensitivity * kBaseScale);
++    if(gamma_pc::Enabled()){
++      static thread_local gamma_pc::MouseStick camera;
++      auto delta=camera.update(mouse_dx_,mouse_dy_,sensitivity,gamma_pc::Now());
++      rx+=delta.x;
++      ry+=delta.y;
++    }else{
++      constexpr double kBaseScale = 200.0;
++      rx += static_cast<int32_t>(double(mouse_dx_) * sensitivity * kBaseScale);
++      ry += static_cast<int32_t>(double(-mouse_dy_) * sensitivity * kBaseScale);
++    }
+   }
+   // Drained unconditionally: deltas keep accumulating in OnMouseMove while the
+   // mouse is off, and toggling it on would otherwise dump the whole backlog
+diff --git a/src/ui/d3d12/d3d12_presenter.cpp b/src/ui/d3d12/d3d12_presenter.cpp
+index 306118eec4e23646e5bacb77aa0b9468e60b6137..f00434c171d4ac72d16a3ae4c9fdc3f8ac56c746 100644
+--- a/src/ui/d3d12/d3d12_presenter.cpp
++++ b/src/ui/d3d12/d3d12_presenter.cpp
+@@ -11,6 +11,8 @@
+ 
+ #include <algorithm>
+ #include <climits>
++#include <cstdio>
++#include <cstdlib>
+ #include <cmath>
+ #include <memory>
+ #include <utility>
+@@ -37,8 +39,8 @@ namespace rex::ui::d3d12 {
+ 
+ // Generated with `xb buildshaders`.
+ namespace shaders {
+-#include "ui/shaders/bytecode/d3d12_5_1/guest_output_bilinear_dither_ps.h"
+-#include "ui/shaders/bytecode/d3d12_5_1/guest_output_bilinear_ps.h"
++#include "genry_hulk_1080_ps.h"
++#include "genry_hulk_1080_dither_ps.h"
+ #if defined(REX_HAS_FIDELITYFX_SDK)
+ #include "ui/shaders/bytecode/d3d12_5_1/guest_output_ffx_cas_resample_dither_ps.h"
+ #include "ui/shaders/bytecode/d3d12_5_1/guest_output_ffx_cas_resample_ps.h"
+@@ -959,6 +961,33 @@ Presenter::PaintResult D3D12Presenter::PaintAndPresentImpl(bool execute_ui_drawe
+             case kGuestOutputPaintRootSignatureIndexBilinear: {
+               effect_constants_size = sizeof(effect_constants.bilinear);
+               effect_constants.bilinear.Initialize(guest_output_flow, i);
++              // Log the dimensions actually submitted to the final pixel shader.
++              if (i + 1 == guest_output_flow.effect_count) {
++                static const bool trace = std::getenv("HULK_GPU_TRACE") != nullptr;
++                if (trace) {
++                  const auto size = guest_output_flow.effect_output_sizes[i];
++                  const uint32_t src_w = guest_output_properties.frontbuffer_width;
++                  const uint32_t src_h = guest_output_properties.frontbuffer_height;
++                  static uint64_t previous = 0;
++                  const uint64_t key = (uint64_t(src_w) << 48) | (uint64_t(src_h) << 32) |
++                                       (uint64_t(size.first) << 16) | size.second;
++                  if (key != previous) {
++                    if (auto* f = std::fopen("genry-display.log", "a")) {
++                      std::fprintf(f, "GENRY D3D12 source %ux%u output %ux%u swapchain %ux%u filter %s\n",
++                        src_w, src_h, size.first, size.second, paint_context_.swap_chain_width,
++                        paint_context_.swap_chain_height,
++                          ((src_w==2560 && src_h==1440)||(src_w==3840 && src_h==2160)) &&
++                          size.first*2>=src_w && size.first*9==size.second*16 ?
++                            "Gamma scene supersampling + bounded detail" :
++                          src_w==1280 && src_h==720 && size.first>1280 && size.first<=4096 &&
++                        size.first*9==size.second*16
++                          ? "Gamma cubic + diagonal edges + 4px residual + local detail" : "linear fallback");
++                      std::fclose(f);
++                    }
++                    previous = key;
++                  }
++                }
++              }
+             } break;
+ #if defined(REX_HAS_FIDELITYFX_SDK)
+             case kGuestOutputPaintRootSignatureIndexCasSharpen: {
+@@ -1353,15 +1382,15 @@ bool D3D12Presenter::InitializeSurfaceIndependent() {
+     GuestOutputPaintEffect guest_output_paint_effect = GuestOutputPaintEffect(i);
+     switch (guest_output_paint_effect) {
+       case GuestOutputPaintEffect::kBilinear:
+-        guest_output_paint_pipeline_desc.PS.pShaderBytecode = shaders::guest_output_bilinear_ps;
++        guest_output_paint_pipeline_desc.PS.pShaderBytecode = shaders::genry_hulk_1080_ps;
+         guest_output_paint_pipeline_desc.PS.BytecodeLength =
+-            sizeof(shaders::guest_output_bilinear_ps);
++            sizeof(shaders::genry_hulk_1080_ps);
+         break;
+       case GuestOutputPaintEffect::kBilinearDither:
+         guest_output_paint_pipeline_desc.PS.pShaderBytecode =
+-            shaders::guest_output_bilinear_dither_ps;
++            shaders::genry_hulk_1080_dither_ps;
+         guest_output_paint_pipeline_desc.PS.BytecodeLength =
+-            sizeof(shaders::guest_output_bilinear_dither_ps);
++            sizeof(shaders::genry_hulk_1080_dither_ps);
+         break;
+ #if defined(REX_HAS_FIDELITYFX_SDK)
+       case GuestOutputPaintEffect::kCasSharpen:
+diff --git a/src/ui/window_sdl.cpp b/src/ui/window_sdl.cpp
+index 2251429b7f5c0791262a6d3a866bf039c952b1d0..4fc317fd48a62536d8f4d84f5323b886e1a18791 100644
+--- a/src/ui/window_sdl.cpp
++++ b/src/ui/window_sdl.cpp
+@@ -15,6 +15,7 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <cstdlib>
+ #include <cstring>
+ #include <filesystem>
+ 
+@@ -183,7 +184,7 @@ bool WindowSDL::OpenImpl() {
+   // desired state so a reopened window comes back with the state it had.
+   ApplyTextInputActiveNow();
+   ApplyCursorVisibilityNow();
+-  SDL_ShowWindow(sdl_window_);
++  if (!std::getenv("GAMMA_CAPTURE_LAB")) SDL_ShowWindow(sdl_window_);
+ 
+   // Actualize state for the common Window code. Listener dispatch is handled
+   // by Window::Open after OpenImpl returns; these only record initial state.
+@@ -365,11 +366,19 @@ void WindowSDL::RearmCursorAutoHideTimer() {
+   cursor_hide_timer_ = SDL_AddTimer(GetCursorAutoHideDelayMs(), CursorAutoHideTimerCallback, this);
+ }
+ 
++extern "C" __declspec(dllexport) void GammaFinishFrameLab() {
++  if (std::getenv("GAMMA_CAPTURE_LAB")) {
++    SDL_Event e{};
++    e.type = SDL_EVENT_QUIT;
++    SDL_PushEvent(&e);
++  }
++}
++
+ void WindowSDL::FocusImpl() {
+   if (!sdl_window_) {
+     return;
+   }
+-  SDL_RaiseWindow(sdl_window_);
++  if (!std::getenv("GAMMA_CAPTURE_LAB")) SDL_RaiseWindow(sdl_window_);
+ }
+ 
+ std::unique_ptr<Surface> WindowSDL::CreateSurfaceImpl(Surface::TypeFlags allowed_types) {
+diff --git a/src/graphics/d3d12/gamma_fx_assets.h b/src/graphics/d3d12/gamma_fx_assets.h
+new file mode 100644
+--- /dev/null
++++ b/src/graphics/d3d12/gamma_fx_assets.h
+@@ -0,0 +1,56 @@
++// Read-only signature table for the user's texture and texture-stream archives.
++// Only base-level uploads are inspected. No per-draw CPU hashes or guest writes.
++#pragma once
++#include <cstdint>
++#include <fstream>
++#include <vector>
++#include <cstring>
++namespace rex::graphics::d3d12 {
++struct GammaFxAsset {
++  uint32_t id=0;
++  uint16_t w=0,h=0;
++  uint32_t fmt=0,grid=0;
++  uint64_t hash=0;
++};
++static_assert(sizeof(GammaFxAsset)==24);
++class GammaFxLibrary {
++ public:
++  GammaFxLibrary() {
++    std::ifstream f("../Assets/fx-signatures.bin",std::ios::binary);
++    char magic[4]{};uint32_t count=0;
++    f.read(magic,4);f.read(reinterpret_cast<char*>(&count),4);
++    if(!f || std::memcmp(magic,"GFX2",4)!=0 || !count || count>192)return;
++    std::vector<GammaFxAsset> data(count);
++    f.read(reinterpret_cast<char*>(data.data()),count*sizeof(GammaFxAsset));
++    if(!f)return;
++    for(const auto& item:data){
++      if(!item.id || item.w<32 || item.h<32 || item.w>1024 || item.h>1024 ||
++         (item.grid!=1 && item.grid!=6) || item.fmt<18 || item.fmt>20)return;
++      if(item.grid==6 && (item.w!=1024 || item.h!=1024))return;
++    }
++    assets_=std::move(data);
++    if(hulk_lab::Stats().log)REXGPU_WARN("GAMMA FX: loaded {} material signatures",assets_.size());
++  }
++  const GammaFxAsset* match(const uint8_t* addr,uint32_t w,uint32_t h,
++                            uint32_t format,uint32_t remaining)const {
++    if(!addr || remaining<4096)return nullptr;
++    uint64_t hash=14695981039346656037ull;
++    bool hashed=false;
++    for(const auto& item:assets_) {
++      if(item.w!=w||item.h!=h||item.fmt!=format)continue;
++      if(!hashed) {
++        const uint32_t middle=(w>=128 && h>=128) ? ((w*h/(format==18 ? 4u:2u))&~4095u) : 0;
++        if(middle>remaining-4096)return nullptr;
++        for(uint32_t i=0;i<4096;++i)hash=(hash^addr[i])*1099511628211ull;
++        if(middle)for(uint32_t i=0;i<4096;++i)hash=(hash^addr[middle+i])*1099511628211ull;
++        hashed=true;
++      }
++      if(hash==item.hash)return &item;
++    }
++    return nullptr;
++  }
++ private:
++  std::vector<GammaFxAsset> assets_;
++};
++inline const GammaFxLibrary& GammaFxLibraryInstance(){static const GammaFxLibrary lib;return lib;}
++}
+diff --git a/src/graphics/d3d12/gamma_scene_cache.inc b/src/graphics/d3d12/gamma_scene_cache.inc
+new file mode 100644
+--- /dev/null
++++ b/src/graphics/d3d12/gamma_scene_cache.inc
+@@ -0,0 +1,136 @@
++// Project Gamma. Transfer compatible single-sample colour surfaces on the
++// D3D12 timeline. Leave guest aliases, CPU reads and depth on the SDK path.
++void D3D12TextureCache::GammaLabSnapshot(bool flush) {
++  for(size_t i=0;i<12;++i){
++    auto& c=gamma_colors_[i];
++    auto& readback=gamma_readbacks_[i];
++    if(!c.target || c.w!=1280)continue;
++    auto d=c.target->GetDesc();
++    const uint64_t bytes=d.Width*d.Height*4;
++    if(flush){
++      if(!readback)continue;
++      void* ptr=nullptr;
++      if(SUCCEEDED(readback->Map(0,nullptr,&ptr))){
++        char path[64];std::snprintf(path,sizeof(path),"scene-%08X.bgra",c.address);
++        if(auto* f=std::fopen(path,"wb")){std::fwrite(ptr,1,bytes,f);std::fclose(f);}
++        readback->Unmap(0,nullptr);
++      }
++      readback.Reset();
++    }else{
++      if(c.frame!=hulk_lab::Stats().frame||readback)continue;
++      auto* dev=command_processor_.GetD3D12Provider().GetDevice();
++      D3D12_RESOURCE_DESC buf{};
++      ui::d3d12::util::FillBufferResourceDesc(buf,bytes,D3D12_RESOURCE_FLAG_NONE);
++      if(FAILED(dev->CreateCommittedResource(&ui::d3d12::util::kHeapPropertiesReadback,D3D12_HEAP_FLAG_NONE,
++             &buf,D3D12_RESOURCE_STATE_COPY_DEST,nullptr,IID_PPV_ARGS(readback.GetAddressOf()))))continue;
++      D3D12_TEXTURE_COPY_LOCATION dst{},src{};
++      dst.pResource=readback.Get();dst.Type=D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
++      dst.PlacedFootprint.Footprint={d.Format,UINT(d.Width),d.Height,1,UINT(d.Width*4)};
++      src.pResource=c.target.Get();src.Type=D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
++      command_processor_.GetDeferredCommandList().D3DCopyTextureRegion(&dst,0,0,0,&src,nullptr);
++    }
++  }
++}
++void D3D12TextureCache::GammaInvalidateRange(uint32_t address,uint32_t length) {
++  if(!length)return;
++  for(auto& c:gamma_colors_) {
++    if(c.valid && uint64_t(c.address)<uint64_t(address)+length &&
++       uint64_t(address)<uint64_t(c.address)+c.length)c.valid=false;
++  }
++}
++bool D3D12TextureCache::GammaStoreScene(ID3D12Resource* source,uint32_t address,
++                                        uint32_t w,uint32_t h,uint32_t pitch,uint32_t length) {
++  static const bool enabled=std::getenv("GAMMA_NATIVE_COLOR")!=nullptr;
++  if(!enabled || !source || !gamma_effect_pipeline_ || !address || (address&4095) ||
++     !((w==1280 && h==720)||(w==320 && h==184)||(w==160 && h==96)||(w==80 && h==48)))return false;
++  const auto sw=w*draw_resolution_scale_x(),sh=h*draw_resolution_scale_y();
++  auto d=source->GetDesc();
++  if(d.SampleDesc.Count!=1 || d.Width!=sw || d.Height<sh ||
++     d.Format!=DXGI_FORMAT_R8G8B8A8_UNORM || sw>3840 || d.DepthOrArraySize!=1 ||
++     d.Flags&D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE)return false;
++  // Only bypass the tiled mirror for a surface whose actual 2D fetch was
++  // observed on the previous frame. Relearn on scene changes and aliases.
++  const uint32_t frame=hulk_lab::Stats().frame;
++  bool observed=false;
++  for(const auto& r:gamma_reads_) {
++    if(r.address==address && r.w==w && r.h<=h && h-r.h<8 && r.pitch==pitch && frame-r.frame<=1){
++      observed=true;break;
++    }
++  }
++  if(!observed)return false;
++  GammaSurface* slot=nullptr;
++  for(auto& c:gamma_colors_) {
++    if(c.w==w && c.h==h) {
++      if(c.address==address){slot=&c;break;}
++      if(frame-c.frame>1)slot=&c;
++    } else if(!slot && !c.target)slot=&c;
++  }
++  if(!slot)return false;
++  auto& c=*slot;
++  auto* device=command_processor_.GetD3D12Provider().GetDevice();
++  ui::d3d12::util::DescriptorCpuGpuHandlePair table[2];
++  if(!command_processor_.RequestOneUseSingleViewDescriptors(2,table))return false;
++  if(!c.target) {
++    d.Height=sh; d.MipLevels=1;d.Alignment=0;
++    d.Flags=D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
++    if(FAILED(device->CreateCommittedResource(&ui::d3d12::util::kHeapPropertiesDefault,
++         D3D12_HEAP_FLAG_NONE,&d,D3D12_RESOURCE_STATE_UNORDERED_ACCESS,nullptr,
++         IID_PPV_ARGS(c.target.GetAddressOf()))))return false;
++    c.w=w;c.h=h;
++  } else {
++    command_processor_.PushTransitionBarrier(c.target.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE,
++        D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
++  }
++  D3D12_SHADER_RESOURCE_VIEW_DESC input{};
++  input.Format=d.Format;input.ViewDimension=D3D12_SRV_DIMENSION_TEXTURE2D;input.Texture2D.MipLevels=1;
++  input.Shader4ComponentMapping=D3D12_ENCODE_SHADER_4_COMPONENT_MAPPING(2,1,0,3);
++  device->CreateShaderResourceView(source,&input,table[0].first);
++  D3D12_UNORDERED_ACCESS_VIEW_DESC output{};
++  output.Format=d.Format;output.ViewDimension=D3D12_UAV_DIMENSION_TEXTURE2D;
++  device->CreateUnorderedAccessView(c.target.Get(),nullptr,&output,table[1].first);
++  auto& cmd=command_processor_.GetDeferredCommandList();
++  command_processor_.SubmitBarriers();
++  command_processor_.SetExternalPipeline(gamma_effect_pipeline_.Get());
++  cmd.D3DSetComputeRootSignature(load_root_signature_.Get());
++  uint32_t constants[6]={sw,sh,sw,sh,1,0};
++  cmd.D3DSetComputeRoot32BitConstants(0,6,constants,0);
++  cmd.D3DSetComputeRootDescriptorTable(1,table[0].second);
++  cmd.D3DSetComputeRootDescriptorTable(2,table[1].second);
++  cmd.D3DDispatch((sw+7)/8,(sh+7)/8,1);
++  command_processor_.PushTransitionBarrier(c.target.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
++                                         D3D12_RESOURCE_STATE_COPY_SOURCE);
++  command_processor_.SubmitBarriers();
++  c.frame=frame;c.address=address;c.pitch=pitch;c.length=length;c.valid=true;
++  return true;
++}
++
++bool D3D12TextureCache::GammaReadScene(D3D12Texture& tex) {
++  const auto& key=tex.key();
++  if(!key.scaled_resolve || !key.tiled || key.mip_max_level || key.signed_separate ||
++     uint32_t(key.format)!=6 || uint32_t(key.endianness)!=2 || key.GetDepthOrArraySize()!=1 ||
++     key.dimension!=xenos::DataDimension::k2DOrStacked)return false;
++  const uint32_t frame=hulk_lab::Stats().frame;
++  GammaFetch* mark=nullptr;
++  for(auto& r:gamma_reads_)if(r.address==(key.base_page<<12)){mark=&r;break;}
++  if(!mark)mark=&gamma_reads_[(gamma_cursor_++)%32];
++  *mark={uint32_t(key.base_page<<12),key.GetWidth(),key.GetHeight(),uint32_t(key.pitch),frame};
++  for(auto& c:gamma_colors_) {
++    if(!c.valid || c.frame!=frame || (key.base_page<<12)!=c.address ||
++       key.pitch!=c.pitch || key.GetWidth()!=c.w || key.GetHeight()>c.h || c.h-key.GetHeight()>=8)continue;
++    auto d=tex.resource()->GetDesc();
++    if(d.Width!=c.w*draw_resolution_scale_x() || d.Height!=key.GetHeight()*draw_resolution_scale_y() ||
++       d.Format!=DXGI_FORMAT_R8G8B8A8_TYPELESS || d.MipLevels!=1 || d.SampleDesc.Count!=1)return false;
++    command_processor_.PushTransitionBarrier(tex.resource(),tex.SetResourceState(D3D12_RESOURCE_STATE_COPY_DEST),
++        D3D12_RESOURCE_STATE_COPY_DEST);
++    command_processor_.SubmitBarriers();
++    D3D12_TEXTURE_COPY_LOCATION dst{},src{};
++    dst.pResource=tex.resource();src.pResource=c.target.Get();
++    dst.Type=src.Type=D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
++    D3D12_BOX box{0,0,0,UINT(d.Width),d.Height,1};
++    command_processor_.GetDeferredCommandList().D3DCopyTextureRegion(&dst,0,0,0,&src,&box);
++    if(hulk_lab::Stats().log && (++gamma_read_count_<=14 || gamma_read_count_%1200==0))
++      REXGPU_WARN("GAMMA COLOR: {} GPU transfers. {:08X} {}x{}", gamma_read_count_,c.address,d.Width,d.Height);
++    return true;
++  }
++  return false;
++}
+diff --git a/src/graphics/d3d12/gamma_texture_keys.h b/src/graphics/d3d12/gamma_texture_keys.h
+new file mode 100644
+--- /dev/null
++++ b/src/graphics/d3d12/gamma_texture_keys.h
+@@ -0,0 +1,116 @@
++// Read-only replacement of original EoR controller resources. No draw is added.
++#pragma once
++#include <fstream>
++#include <cstdlib>
++#include <cstdint>
++#include <cstdio>
++#include <vector>
++extern "C" __declspec(dllimport) int GammaUseKeys();
++namespace rex::graphics::d3d12 {
++struct GammaKeySlot {
++  uint32_t id=0;
++  uint16_t w=0,h=0;
++  uint64_t first=0,hash=0;
++  uint32_t view=UINT32_MAX;
++  int last=-1;
++  std::vector<uint8_t> pixels;
++  Microsoft::WRL::ComPtr<ID3D12Resource> image, staging;
++};
++struct GammaKeyCache {
++  std::vector<GammaKeySlot> slots;
++  bool trace=false;
++  unsigned seen=0;
++  GammaKeyCache(){
++    if(!std::getenv("GAMMA_PROFILE"))return;
++    trace=std::getenv("HULK_GPU_TRACE")!=nullptr;
++    std::ifstream f("../Assets/pc-prompts.bin",std::ios::binary);
++    char magic[4]{};uint32_t count=0;
++    f.read(magic,4);f.read(reinterpret_cast<char*>(&count),4);
++    if(!f||std::memcmp(magic,"GPC2",4)!=0||count>64)return;
++    std::vector<GammaKeySlot> parsed(count);
++    for(auto& slot:parsed) {
++      auto read=[&](auto& n){f.read(reinterpret_cast<char*>(&n),sizeof(n));};
++      uint32_t size=0;
++      read(slot.id);read(slot.w);read(slot.h);read(slot.first);read(slot.hash);read(size);
++      if(!f||!((slot.w==32&&slot.h==32&&size==65536)||(slot.w==256&&slot.h==64&&size==262144)))return;
++      slot.pixels.resize(size);f.read(reinterpret_cast<char*>(slot.pixels.data()),size);
++      if(!f)return;
++    }
++    slots=std::move(parsed);
++    if(trace)REXGPU_WARN("GAMMA: loaded {} original texture bindings",slots.size());
++  }
++  int find(const uint8_t* mem,uint32_t w,uint32_t h){
++    if(slots.empty()||!mem)return -1;
++    uint64_t hash=14695981039346656037ull;
++    for(unsigned i=0;i<4096;i++)hash=(hash^mem[i])*1099511628211ull;
++    for(unsigned i=0;i<slots.size();i++){
++      if(slots[i].w==w&&slots[i].h==h&&slots[i].hash==hash){
++        if(trace)REXGPU_WARN("GAMMA: identified original icon {:08X} {}x{}",slots[i].id,w,h);
++        return (int)i;
++      }
++    }
++    if(trace&&seen++<48)REXGPU_WARN("GAMMA: other {}x{} {:016X}",w,h,hash);
++    return -1;
++  }
++  template<class Handle> bool prepare(int index, D3D12CommandProcessor& cp,Handle handle){
++    if(index<0||size_t(index)>=slots.size())return false;
++    auto& q=slots[index];if(q.view!=UINT32_MAX)return true;
++    const UINT w=q.w==256?512:128,h=128;
++    auto* dev=cp.GetD3D12Provider().GetDevice();
++    D3D12_RESOURCE_DESC tex{};
++    tex.Dimension=D3D12_RESOURCE_DIMENSION_TEXTURE2D;tex.Width=w;tex.Height=h;
++    tex.DepthOrArraySize=1;tex.MipLevels=1;tex.Format=DXGI_FORMAT_B8G8R8A8_UNORM;tex.SampleDesc.Count=1;
++    D3D12_HEAP_PROPERTIES heap{};heap.Type=D3D12_HEAP_TYPE_DEFAULT;heap.CreationNodeMask=heap.VisibleNodeMask=1;
++    if(FAILED(dev->CreateCommittedResource(&heap,D3D12_HEAP_FLAG_NONE,&tex,D3D12_RESOURCE_STATE_COPY_DEST,
++              nullptr,IID_PPV_ARGS(q.image.ReleaseAndGetAddressOf()))))return false;
++    D3D12_RESOURCE_DESC buf{};buf.Dimension=D3D12_RESOURCE_DIMENSION_BUFFER;
++    buf.Width=w*h*4;buf.Height=1;buf.DepthOrArraySize=1;buf.MipLevels=1;buf.SampleDesc.Count=1;
++    buf.Layout=D3D12_TEXTURE_LAYOUT_ROW_MAJOR;heap.Type=D3D12_HEAP_TYPE_UPLOAD;
++    if(FAILED(dev->CreateCommittedResource(&heap,D3D12_HEAP_FLAG_NONE,&buf,D3D12_RESOURCE_STATE_GENERIC_READ,
++              nullptr,IID_PPV_ARGS(q.staging.ReleaseAndGetAddressOf()))))return false;
++    void* ptr=nullptr;D3D12_RANGE empty{0,0};
++    if(FAILED(q.staging->Map(0,&empty,&ptr)))return false;
++    // EoR's front-end uses inverted T coordinates. Reverse whole rows so
++    // four-frame mash strips keep their horizontal frame order.
++    const size_t stride = size_t(w) * 4;
++    for (uint32_t y=0;y<h;++y) {
++      std::memcpy(static_cast<uint8_t*>(ptr)+y*stride,
++                  q.pixels.data()+(h-1-y)*stride,stride);
++    }
++    q.staging->Unmap(0,nullptr);
++    auto view=cp.RequestPersistentViewBindlessDescriptor();
++    if(view==UINT32_MAX)return false;
++    D3D12_TEXTURE_COPY_LOCATION dst{},src{};
++    dst.pResource=q.image.Get();dst.Type=D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
++    src.pResource=q.staging.Get();src.Type=D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
++    src.PlacedFootprint.Footprint={tex.Format,w,h,1,w*4};
++    cp.GetDeferredCommandList().D3DCopyTextureRegion(&dst,0,0,0,&src,nullptr);
++    cp.PushTransitionBarrier(q.image.Get(),D3D12_RESOURCE_STATE_COPY_DEST,
++         D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE|D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
++    cp.SubmitBarriers();
++    D3D12_SHADER_RESOURCE_VIEW_DESC srv{};srv.Format=tex.Format;
++    srv.Shader4ComponentMapping=D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
++    srv.ViewDimension=D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
++    srv.Texture2DArray.MipLevels=1;srv.Texture2DArray.ArraySize=1;
++    dev->CreateShaderResourceView(q.image.Get(),&srv,handle(view));q.view=view;
++    return true;
++  }
++  uint32_t select(int index,uint32_t original){
++    if(index<0||size_t(index)>=slots.size())return original;
++    auto& slot=slots[index];
++    const int keys=GammaUseKeys();
++    if(trace&&keys!=slot.last) {
++      REXGPU_WARN("GAMMA: bound {:08X} to {} view={}",slot.id,keys?"PC":"Xbox",keys?slot.view:original);
++      slot.last=keys;
++    }
++    return keys&&slot.view!=UINT32_MAX?slot.view:original;
++  }
++  void clear(D3D12CommandProcessor& cp) {
++    for(auto& q:slots){
++      if(q.view!=UINT32_MAX)cp.ReleaseViewBindlessDescriptorImmediately(q.view);
++      q.view=UINT32_MAX;q.image.Reset();q.staging.Reset();q.last=-1;
++    }
++  }
++};
++inline GammaKeyCache& GammaIcons(){static GammaKeyCache keys;return keys;}
++}
+diff --git a/src/graphics/d3d12/gamma_upscale_effects.hlsl b/src/graphics/d3d12/gamma_upscale_effects.hlsl
+new file mode 100644
+--- /dev/null
++++ b/src/graphics/d3d12/gamma_upscale_effects.hlsl
+@@ -0,0 +1,81 @@
++// Project Gamma. Reconstruct the resolved low-res colour layer in its own
++// texture before the original material samples it. Coordinates stay normalized.
++Texture2D<float4> Source : register(t0);
++RWTexture2D<float4> Output : register(u0);
++cbuffer Surface : register(b0) { uint2 InSize; uint2 OutSize; uint Grid; uint SourceMip; };
++// At 2x or higher a group spans at most five source texels per axis.
++// The other three texels cover the complete cubic footprint.
++groupshared float4 sharedTap[64];
++float4 Soft(float t) {
++    // Smooth cubic B-spline, a positive kernel. Avoid overshoot in alpha.
++    float p=1.0-t, a=t*t, b=a*t;
++    return float4(p*p*p, 4.0-6.0*a+3.0*b,1.0+3.0*t+3.0*a-3.0*b,b)*(1.0/6.0);
++}
++float4 Cubic(float t) {
++    float a=t*t,b=a*t;
++    return float4(a-(t+b)*.5, 1.0-2.5*a+1.5*b, .5*t+2.0*a-1.5*b, .5*(b-a));
++}
++[numthreads(8,8,1)]
++void main(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint thread : SV_GroupIndex) {
++    float2 ratio=float2(InSize)/float2(OutSize);
++    int2 origin=int2(floor((float2(group.xy*8)+.5)*ratio-.5))-1;
++    if(Grid==0){
++        {
++            int2 at=origin+int2(thread%8,thread/8);
++            sharedTap[thread]=Source.Load(int3(clamp(at,0,int2(InSize)-1),0));
++        }
++        GroupMemoryBarrierWithGroupSync();
++    }
++    if(any(id.xy>=OutSize))return;
++    if(all(InSize==OutSize)){
++        Output[id.xy]=Source.Load(int3(id.xy,SourceMip));
++        return;
++    }
++    float2 coord=(float2(id.xy)+.5)*ratio-.5;
++    float2 t=frac(coord); int2 p=int2(floor(coord));
++    int2 first=0,last=int2(InSize)-1;
++    if(Grid>1) {
++        // 1024 is not divisible by six. Assign texels by their centres;
++        // round each boundary independently, including the final frame.
++        uint2 cell=((id.xy*2+1)*Grid)/(OutSize*2);
++        first=int2((cell*InSize+Grid/2)/Grid);
++        last=int2(((cell+1)*InSize+Grid/2)/Grid)-1;
++    }
++    float4 ax=Cubic(t.x),ay=Cubic(t.y),sx=Soft(t.x),sy=Soft(t.y);
++    float4 crisp=0.0,soft=0.0,lo=1,hi=0;
++    [unroll] for(int j=0;j<4;j++) {
++        float4 r=0,blur=0;
++        [unroll] for(int i=0;i<4;i++) {
++            int2 at=p+int2(i-1,j-1);
++            float4 sampleValue;
++            [branch] if(Grid==0){
++                int2 k=clamp(at-origin,0,7);
++                sampleValue=sharedTap[8*k.y+k.x];
++            } else {
++                sampleValue=Source.Load(int3(clamp(at,first,last),SourceMip));
++            }
++            r+=sampleValue*ax[i];blur+=sampleValue*sx[i];
++            if(i>=1&&i<=2&&j>=1&&j<=2) {
++                lo=min(lo,sampleValue);hi=max(hi,sampleValue);
++            }
++        }
++        crisp+=ay[j]*r;soft+=sy[j]*blur;
++    }
++    if(Grid!=0){
++        // Keep smoke and glass coverage soft. Suppress ringing on spark
++        // cores without thresholding alpha or sharpening the whole scene.
++        float4 local=clamp(crisp,lo,hi);
++        float weight=lerp(.25,.06,smoothstep(.03,.34,hi.a-lo.a));
++        float3 color=lerp(local.rgb,soft.rgb,weight);
++        Output[id.xy]=float4(color,lerp(local.a,soft.a,.15));
++        return;
++    }
++    float3 contrast=hi.rgb-lo.rgb;
++    float edge=max(contrast.r,max(contrast.g,contrast.b));
++    float softness=lerp(.60,.17,smoothstep(.04,.40,edge));
++    float hot=smoothstep(.05,.26,hi.r-lo.b)*smoothstep(.46,.93,hi.r)*smoothstep(.21,.56,hi.g);
++    float3 rgb=lerp(clamp(crisp.rgb,lo.rgb,hi.rgb),soft.rgb,lerp(softness,.73,hot));
++    // Retain original opacity and avoid leaking through an opaque foreground.
++    float alpha=lerp(clamp(crisp.a,lo.a,hi.a),soft.a,lerp(.18,.50,hot));
++    Output[id.xy]=float4(saturate(rgb),saturate(alpha));
++}
+diff --git a/src/graphics/d3d12/hulk_frame_probe.h b/src/graphics/d3d12/hulk_frame_probe.h
+new file mode 100644
+--- /dev/null
++++ b/src/graphics/d3d12/hulk_frame_probe.h
+@@ -0,0 +1,78 @@
++// Optional, file-local GPU diagnostics. Measure on the command processor, before presentation.
++#pragma once
++#include <chrono>
++#include <cstdio>
++#include <cstdlib>
++#include <cstdint>
++namespace hulk_lab {
++struct FrameStats {
++  using Clock = std::chrono::steady_clock;
++  std::FILE* log = nullptr;
++  std::FILE* passes = nullptr;
++  // Track only recently resolved low-resolution colour surfaces, never Z,
++  // UI atlases, back buffers or the tiny exposure reduction chain.
++  struct SmallSurface {unsigned address=0,w=0,h=0,frame=0;};
++  SmallSurface low_res_targets[24]{};
++  unsigned cursor=0,frame=0;
++  unsigned world=0,effects=0,adjusted=0;
++  bool enabled = std::getenv("GAMMA_PROFILE") && !std::getenv("GAMMA_COMPAT");
++  bool Small(unsigned address,unsigned w,unsigned h) const {
++    if(!address || (w!=320 && w!=160 && w!=80)) return false;
++    for (const auto& r:low_res_targets)
++      if(r.address==address&&r.w==w&&r.h>=h&&r.h-h<8&&frame-r.frame<=1)return true;
++    return false;
++  }
++  void Resolve(unsigned w,unsigned h,unsigned address,unsigned format,bool direct) {
++    if(enabled&&address) {
++      for(auto& r:low_res_targets)if(r.address==address)r.address=0;
++      if(format==6 && ((w==320&&h==184)||(w==160&&h==96)||(w==80&&h==48)))
++        low_res_targets[(cursor++)%24]={address,w,h,frame};
++    }
++    if(!log||swaps>=36000 || (swaps>10&&swaps%30!=0))return;
++    if(!passes){
++      passes=std::fopen("gamma-resolve.csv","w");
++      if(passes)std::fputs("swap,draw,width,height,base,format,direct\n",passes);
++    }
++    if(passes)std::fprintf(passes,"%u,%u,%u,%u,%08x,%u,%d\n",swaps,draws,w,h,address,format,int(direct));
++  }
++  std::uint32_t swaps = 0, draws = 0, largest_w = 0, largest_h = 0;
++  std::uint64_t area = 0;
++  Clock::time_point last{};
++  FrameStats() {
++    const char* trace = std::getenv("HULK_GPU_TRACE");
++    if (trace && trace[0] == '1' && !trace[1]) {
++      log = std::fopen("hulk-frames.csv","w");
++      if (log) std::fputs("swap,interval_us,draws,max_active_w,max_active_h,guest_packet_w,guest_packet_h,guest_texture_w,guest_texture_h,d3d_texture_w,d3d_texture_h,active_swap_w,active_swap_h,video_mode_w,video_mode_h\n",log);
++    }
++  }
++  void Draw(unsigned w, unsigned h, unsigned clip_w, unsigned clip_h) {
++    if (!log) return;
++    if (clip_w && clip_w < w) w=clip_w;
++    if (clip_h && clip_h < h) h=clip_h;
++    ++draws;
++    const auto size = std::uint64_t(w) * h;
++    if (area < size) { area=size; largest_w=w; largest_h=h; }
++  }
++  void Swap(unsigned pw, unsigned ph, unsigned tw, unsigned th, unsigned rw, unsigned rh,
++            unsigned sw, unsigned sh, unsigned mw, unsigned mh) {
++    ++frame;
++    if(log && frame%120==0) {
++      if(auto* f=std::fopen("gamma-sampling.log","a")){
++        std::fprintf(f,"swap=%u material_samplers=%u effect_samplers=%u point_to_linear=%u\n",frame,world,effects,adjusted);
++        std::fclose(f);
++      }
++    }
++    if (!log) return;
++    const auto now=Clock::now();
++    if (passes && (swaps%30)==0)std::fflush(passes);
++    const long long delta=swaps ? std::chrono::duration_cast<std::chrono::microseconds>(now-last).count() : 0;
++    last=now;
++    std::fprintf(log,"%u,%lld,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u\n",++swaps,delta,draws,largest_w,largest_h,pw,ph,tw,th,rw,rh,sw,sh,mw,mh);
++    if ((swaps%30)==0 || swaps<5 || delta>60000) std::fflush(log);
++    draws=largest_w=largest_h=0;
++    area=0;
++    if (swaps == 36000) {std::fclose(log);log=nullptr;}
++  }
++};
++inline FrameStats& Stats() { static FrameStats s; return s; }
++}
+diff --git a/src/ui/d3d12/genry_hulk_1080.hlsl b/src/ui/d3d12/genry_hulk_1080.hlsl
+new file mode 100644
+--- /dev/null
++++ b/src/ui/d3d12/genry_hulk_1080.hlsl
+@@ -0,0 +1,170 @@
++// GENRY - Direct3D 12 final pass for the Hulk 720p source.
++// Catmull-Rom reconstruction, local anti-ringing and contrast-limited detail.
++Texture2D<float4> Scene : register(t0);
++SamplerState LinearClamp : register(s0);
++cbuffer Output : register(b0) {
++    int2 origin;
++    float2 inverseOutputSize;
++};
++float4 weights(float t) {
++    float t2 = t*t;
++    float t3 = t2*t;
++    return float4(-0.5*t + t2 - 0.5*t3,
++                  1.0 - 2.5*t2 + 1.5*t3,
++                  0.5*t + 2.0*t2 - 1.5*t3,
++                  -0.5*t2 + 0.5*t3);
++}
++float3 fetch(int2 p, int2 last) {
++    return Scene.Load(int3(clamp(p, int2(0,0), last), 0)).rgb;
++}
++static const float3 Luma = float3(0.2126,0.7152,0.0722);
++float3 tapLinear(float2 at) {
++    return Scene.SampleLevel(LinearClamp,(at+0.5)*float2(1.0/1280.0,1.0/720.0),0).rgb;
++}
++// The low-resolution EoR blend has a plateau every four source pixels.
++// Estimate the residual from the two neighbouring plateaus, independently
++// per axis. Avoid resampling the sky, text and high-contrast silhouettes.
++float3 fxResidual(float2 at,float2 axis,float3 center) {
++    float u=frac((dot(at,axis)-1.0)*0.25);
++    float2 a=at-axis*(4.0*u);
++    float2 b=a+4.0*axis;
++    float3 lo=tapLinear(a), hi=tapLinear(b);
++    float3 left=tapLinear(a+axis), right=tapLinear(b-axis);
++    float3 outerA=tapLinear(a-axis),outerB=tapLinear(b+axis);
++    float spread=abs(dot(hi-lo,Luma));
++    float inside=abs(dot(outerA-lo,Luma))+abs(dot(outerB-hi,Luma));
++    float rise=abs(dot(right-left,Luma));
++    float flat=1.0-smoothstep(0.29,1.18,inside/(spread+0.006));
++    float band=smoothstep(0.32,0.84,rise/(spread+0.001));
++    float protect=smoothstep(0.004,0.034,spread)*(1.0-smoothstep(0.18,0.45,spread));
++    float bounded=1.0-smoothstep(0.02,0.09,length(center-clamp(center,min(lo,hi),max(lo,hi))));
++    return clamp(lerp(lo,hi,u)-center,-0.072,0.072)*(flat*band*protect*bounded);
++}
++float alternating(float a,float b,float c,float d) {
++    float swing=abs(b-c);
++    float match=max(abs(a-c),abs(b-d));
++    float repeated=1.0-smoothstep(0.003,0.012+0.38*swing,match);
++    return repeated*smoothstep(0.012,0.052,swing)*(1.0-smoothstep(0.13,0.30,swing));
++}
++// Supersampled scene. Filter the actual pixel footprint when reducing 1440p
++// or 2160p to the display. The original 720p correction is intentionally
++// separate because its grid phase does not apply to a larger scene.
++float4 coverage(float t,float rate) {
++    float4 a=abs(float4(1+t,t,1-t,2-t))/max(1.0,rate);
++    float4 a2=a*a;
++    float4 f=1.0+a2*(1.5*a-2.5);
++    float4 outer=-.5*(a-1.0)*(a-2.0)*(a-2.0);
++    float4 w=(a<1.0)?f:((a<2.0)?outer:0.0);
++    return w/max(.001,dot(w,1.0));
++}
++float3 scaledScene(float2 uv,uint2 size,float2 ratio) {
++    float2 pos=uv*float2(size)-.5;
++    int2 last=int2(size)-1,p=int2(floor(pos));
++    float2 f=frac(pos);
++    float4 kx=coverage(f.x,ratio.x),ky=coverage(f.y,ratio.y);
++    float3 col=0,nearLo=1,nearHi=0,mean=0;
++    [unroll] for(int j=0;j<4;j++) {
++        float3 row=0;
++        [unroll] for(int i=0;i<4;i++) {
++            float3 v=fetch(p+int2(i-1,j-1),last);
++            row+=v*kx[i];
++            mean+=v*(1./16.);
++            if(i>=1&&i<=2&&j>=1&&j<=2) {
++                nearLo=min(nearLo,v);nearHi=max(nearHi,v);
++            }
++        }
++        col+=row*ky[j];
++    }
++    float span=dot(nearHi-nearLo,Luma);
++    float detail=dot(col-mean,Luma);
++    float gain=.26*smoothstep(.008,.045,span)*(1.-smoothstep(.20,.45,span));
++    float limit=min(.020,span*.16);
++    return clamp(col+clamp(detail*gain,-limit,limit),nearLo,nearHi);
++}
++float4 main(float4 screen : SV_Position) : SV_Target {
++    uint w, h;
++    Scene.GetDimensions(w,h);
++    float2 uv = (screen.xy - float2(origin))*inverseOutputSize;
++    float2 ratio = float2(w,h)*inverseOutputSize;
++    [branch] if(((w==2560u && h==1440u)||(w==3840u && h==2160u)) &&
++                ratio.x<=2.001 && abs(ratio.x-ratio.y)<.003) {
++        float3 aa=scaledScene(uv,uint2(w,h),ratio);
++#ifdef GENRY_DITHER
++        aa+=(frac(52.982*frac(dot(floor(screen.xy),float2(.06711056,.00583715))))-.5)/255.;
++#endif
++        return float4(saturate(aa),1);
++    }
++    if (w != 1280u || h != 720u || ratio.x >= 1.0 || ratio.x < 0.31 || abs(ratio.x-ratio.y)>0.003) {
++        return float4(Scene.SampleLevel(LinearClamp,uv,0).rgb,1);
++    }
++    float2 src = uv * float2(w,h) - 0.5;
++    int2 p = int2(floor(src));
++    float2 subpixel = frac(src);
++    float4 wx = weights(subpixel.x);
++    float4 wy = weights(subpixel.y);
++    int2 last = int2(w,h)-1;
++    float3 lo = 1.0, hi = 0.0, color = 0.0, soft = 0.0;
++    float3 pixels[16];
++    [unroll] for (int j=0;j<4;++j) {
++        float3 row = 0.0;
++        [unroll] for (int i=0;i<4;++i) {
++            float3 tap = fetch(p+int2(i-1,j-1),last);
++            pixels[j*4+i]=tap;
++            row += wx[i]*tap;
++            if (i>=1 && i<=2 && j>=1 && j<=2) {
++                lo=min(lo,tap);
++                hi=max(hi,tap);
++            }
++            float2 d = float2(i-1,j-1)-subpixel;
++            soft += tap * (max(0.0,2.0-abs(d.x))*max(0.0,2.0-abs(d.y)) * 0.0625);
++        }
++        color += wy[j]*row;
++    }
++    color = clamp(color,lo,hi);
++    // Reconstruct oblique edges along the smoother of the two diagonals.
++    // Uniform gradients and single-pixel high contrast UI stay on cubic.
++    float y[16];
++    [unroll] for(int n=0;n<16;n++) y[n]=dot(pixels[n],Luma);
++    float da=abs(y[5]-y[10])+0.5*(abs(y[1]-y[6])+abs(y[9]-y[14]));
++    float db=abs(y[6]-y[9])+0.5*(abs(y[2]-y[5])+abs(y[10]-y[13]));
++    float contrast=dot(hi-lo,Luma);
++    float evidence=saturate(abs(da-db)/(da+db+0.015));
++    float2 s=subpixel;
++    float3 diagonalA=lerp(pixels[5],pixels[10],0.5*(s.x+s.y));
++    float3 diagonalB=lerp(pixels[6],pixels[9],0.5*(1.0-s.x+s.y));
++    float distance=da<db?abs(s.x-s.y):abs(1.0-s.x-s.y);
++    float weight=0.56*evidence*evidence*(1.0-smoothstep(0.0,0.59,distance));
++    weight*=smoothstep(0.03,0.13,contrast)*(1.0-smoothstep(0.55,0.84,contrast));
++    color=lerp(color,da<db?diagonalA:diagonalB,weight);
++    // Reject a repeated two-pixel pattern only if it repeats on adjacent
++    // rows or columns, without blurring a single edge.
++    float gridH=min(alternating(y[4],y[5],y[6],y[7]),alternating(y[8],y[9],y[10],y[11]));
++    float gridV=min(alternating(y[1],y[5],y[9],y[13]),alternating(y[2],y[6],y[10],y[14]));
++    float grid=max(gridH,gridV);
++    float3 horizontal=lerp(pixels[5]+pixels[6],pixels[9]+pixels[10],s.y)*0.5;
++    float3 vertical=lerp(pixels[5]+pixels[9],pixels[6]+pixels[10],s.x)*0.5;
++    color=lerp(color,gridH>gridV?horizontal:vertical,grid*0.68);
++    const float3 Y = float3(0.2126,0.7152,0.0722);
++    float span = dot(hi-lo,Y);
++    float detail = dot(color-soft,Y);
++    float gain = 0.41*(1.0-grid)*smoothstep(0.008,0.065,span)*(1.0-smoothstep(0.18,0.48,span));
++    float limit = min(0.023,span*0.16);
++    color = clamp(color + clamp(detail*gain,-limit,limit),lo,hi);
++    float3 offsetX=fxResidual(src,float2(1,0),color);
++    float3 offsetY=fxResidual(src,float2(0,1),color);
++    float warmth=smoothstep(.04,.24,hi.r-lo.b)*smoothstep(.59,.94,hi.r)*smoothstep(.29,.64,hi.g);
++    float guard=1.0-smoothstep(0.26+warmth*.11,0.48+warmth*.16,span);
++    color+=guard*clamp((offsetX+offsetY)*0.84,-0.085,0.085);
++    float hotspot=warmth*smoothstep(.55,.93,color.r)*smoothstep(.26,.65,color.g);
++    float3 medium=0.25*(tapLinear(src+float2(1.3,0))+tapLinear(src-float2(1.3,0))
++                      +tapLinear(src+float2(0,1.3))+tapLinear(src-float2(0,1.3)));
++    float3 restore=clamp((color-medium)*0.24,-.016,.016);
++    float textureConfidence=smoothstep(.012,.068,span)*(1.-smoothstep(.22,.40,span));
++    color+=restore*textureConfidence*(1.-grid)*(1.-hotspot);
++    color=lerp(color,clamp(medium,color-.11,color+.11),hotspot*.30);
++#ifdef GENRY_DITHER
++    float noise = frac(52.982 * frac(dot(floor(screen.xy),float2(0.06711056,0.00583715))));
++    color += (noise-0.5)/255.0;
++#endif
++    return float4(saturate(color),1);
++}
+diff --git a/src/input/mnk/gamma_camera.h b/src/input/mnk/gamma_camera.h
+new file mode 100644
+--- /dev/null
++++ b/src/input/mnk/gamma_camera.h
+@@ -0,0 +1,26 @@
++#pragma once
++#include <cmath>
++#include <cstdint>
++namespace gamma_pc {
++struct Stick {int x=0,y=0;};
++class MouseStick {
++  Stick last{};
++  uint64_t stamp=0;
++ public:
++  Stick update(double x,double y,double sensitivity,uint64_t now) {
++    // The title reads XInput more than once in some frames. Hold the vector
++    // through the next poll only, never accumulate old deltas across frames.
++    if(!std::isfinite(x)||!std::isfinite(y)||!std::isfinite(sensitivity)||sensitivity<=0){
++      last={};return last;
++    }
++    const double r=std::hypot(x,y);
++    if(r<0.7){
++      if(now<stamp||now-stamp>=23)last={};
++      return last;
++    }
++    const double v=9500.+23260.*(1.-std::exp(-sensitivity*r/35.));
++    stamp=now;last={int(std::lround(x/r*v)),int(std::lround(-y/r*v))};
++    return last;
++  }
++};
++}
+diff --git a/src/ui/gamma_prefs.h b/src/ui/gamma_prefs.h
+new file mode 100644
+--- /dev/null
++++ b/src/ui/gamma_prefs.h
+@@ -0,0 +1,55 @@
++#pragma once
++#include <atomic>
++#include <chrono>
++#include <cstdint>
++#include <cstdlib>
++#include <string>
++#include <functional>
++#include <windows.h>
++namespace gamma_pc {
++inline std::function<void()> toggle;
++inline std::atomic<bool> requested{false};
++inline std::atomic<int> scene{0}, selected{-1};
++inline const std::wstring& Profile() {
++  static const std::wstring file=[] {
++    const wchar_t* env=_wgetenv(L"GAMMA_PROFILE");
++    return std::wstring(env ? env : L"");
++  }();
++  return file;
++}
++inline bool Enabled(){return !Profile().empty();}
++inline int Read(const wchar_t* name,int fallback) {
++  return Enabled()?int(GetPrivateProfileIntW(L"PC",name,fallback,Profile().c_str())):fallback;
++}
++inline bool Store(const wchar_t* name,int v) {
++  return Enabled() && WritePrivateProfileStringW(L"PC",name,std::to_wstring(v).c_str(),Profile().c_str())!=0;
++}
++inline std::atomic<bool> kb{Read(L"Keyboard",1)!=0 && Read(L"PreferKeyboard",1)!=0};
++inline std::atomic<int> tips{1};
++inline std::atomic<uint64_t> changed{0};
++inline uint64_t Now() {
++  return std::chrono::duration_cast<std::chrono::milliseconds>(
++      std::chrono::steady_clock::now().time_since_epoch()).count();
++}
++inline void Switch(bool keyboard) {
++  if (kb.exchange(keyboard)!=keyboard) changed.store(Now());
++}
++// Only rising actions or deliberate stick movements count as device changes.
++struct DeviceUse {
++  uint16_t buttons=0;
++  bool moving=false;
++  bool accept(uint16_t b, int lt, int rt, int x, int y, int rx, int ry, bool keyboard) {
++    const int limit=keyboard?1800:10500;
++    bool move=lt>48 || rt>48 || std::abs(x)>limit || std::abs(y)>limit || std::abs(rx)>limit || std::abs(ry)>limit;
++    const bool active=(b&~buttons)!=0 || (move && !moving);
++    buttons=b;
++    moving=move;
++    return active;
++  }
++};
++inline void Observe(bool keyboard,uint16_t b, int lt, int rt, int x,int y,int rx,int ry) {
++  if(!Enabled())return;
++  static thread_local DeviceUse last[2];
++  if(last[keyboard].accept(b,lt,rt,x,y,rx,ry,keyboard))Switch(keyboard);
++}
++}

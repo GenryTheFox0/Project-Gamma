@@ -1,0 +1,30 @@
+PROJECT GAMMA   /   BETA 1   /   WINDOWS x64
+GenryTheFox
+https://t.me/neoteamgenrythefox
+https://github.com/GenryTheFox0/Project-Gamma/releases
+
+Для запуска открой Project GAMMA.exe. В меню «Графика» режим Quad HD рисует сцену в 2560 × 1440. Если частота кадров низкая, выбери «Апскейл Gamma». При сбоях изображения попробуй выключить «Прямая передача текстур». Перезапусти игру после изменения настроек.
+
+Esc открывает паузу. Enter и пробел подтверждают выбор. Правая кнопка мыши или Backspace возвращает назад. Двигайся на WASD и поворачивай камеру мышью. Полная раскладка есть на вкладке «Управление». Сохранения находятся в Gamma\Saves, резервные копии в Gamma\Backups.
+
+Лаунчер доступен на русском и английском языках. Перевод самой игры ещё в работе. При вылете открой «Консоль» и выбери «Копировать отчёт». Не публикуй папку logs целиком. В исходных журналах могут быть личные пути.
+
+Чтобы установить обновление, открой «О проекте» и нажми «Проверить обновления». Для установки вручную запусти новый установщик, нажми «Обновить» и выбери папку с Project GAMMA.exe. Перед обновлением закрой игру.
+
+Это первая тестовая версия. Проверены вступление и начало первой миссии. Полное прохождение не проверено. Игра для Xbox 360 требуется отдельно. Поддерживаемая версия — USA GameStop.
+
+ENGLISH
+
+Open Project GAMMA.exe. Select Quad HD for a 2560 × 1440 scene. Try Gamma upscale for lower GPU load. If you see rendering issues, disable Direct texture transfer and restart the game. Switch launcher languages with RU / EN. Game localization is separate.
+
+Esc pauses. Enter or Space confirms. Right click or Backspace goes back. Use WASD and the mouse to move and look. See Controls for the full layout. Saves are in Gamma\Saves and backups in Gamma\Backups.
+
+After a crash, select Console and Copy report. Raw logs may contain local paths. Never publish your whole installation. Select About and Check for updates, or close the game and use Update in the new installer.
+
+This first test build covers the intro and opening factory sequence. A full playthrough has not been verified. A compatible US GameStop Xbox 360 copy is required.
+
+Based on The Incredible Hulk Recompiled by TekRantGaming.
+https://github.com/TekRantGaming/incredible-hulk-recompiled
+Runtime based on ReXGlue and Xenia. Special thanks to AD010 for research.
+See Gamma\Direct\LICENSE.txt and THIRD-PARTY-NOTICES.txt. Font licenses are in Gamma\Assets.
+An unofficial fan project. The original game belongs to its respective rightsholders.
