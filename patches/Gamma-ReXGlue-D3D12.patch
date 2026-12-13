@@ -1572,3 +1572,241 @@ new file mode 100644
 +  if(last[keyboard].accept(b,lt,rt,x,y,rx,ry,keyboard))Switch(keyboard);
 +}
 +}
+diff --git a/src/system/xthread.cpp b/src/system/xthread.cpp
+index 77bce2561bfd97d229f9348bb91b17d1154cf0b9..af0b1c18c2aee0c491a48bf664aa19650243f7e3 100644
+--- a/src/system/xthread.cpp
++++ b/src/system/xthread.cpp
+@@ -899,7 +899,13 @@ void XThread::SetActiveCpu(uint8_t cpu_index) {
+       thread_->set_affinity_mask(uint64_t(1) << cpu_index);
+     }
+   } else {
+-    REXSYS_WARN("Too few processor cores - scheduling will be wonky");
++    // Interrupt dispatch can call SetActiveCpu thousands of times per
++    // second. Keep the hardware diagnostic without rotating out startup.
++    static std::atomic_flag reported = ATOMIC_FLAG_INIT;
++    if (!reported.test_and_set(std::memory_order_relaxed)) {
++      REXSYS_WARN("CPU logical processors={} (<6). Using host scheduling without fixed affinities.",
++                  rex::thread::logical_processor_count());
++    }
+   }
+ }
+ 
+diff --git a/src/ui/d3d12/d3d12_provider.cpp b/src/ui/d3d12/d3d12_provider.cpp
+index bf8252b10fe920d1ade24fc1846612a3ce916553..a2dd07c27723cc5b8b7dc0b193aa5b31f05f09a5 100644
+--- a/src/ui/d3d12/d3d12_provider.cpp
++++ b/src/ui/d3d12/d3d12_provider.cpp
+@@ -10,6 +10,8 @@
+  */
+ 
+ #include <cstdlib>
++#include <cstring>
++#include <vector>
+ 
+ #include <rex/cvar.h>
+ #include <rex/logging.h>
+@@ -19,6 +21,11 @@
+ #include <rex/ui/d3d12/d3d12_provider.h>
+ 
+ #include <malloc.h>
++#include <dxgi1_6.h>
++#include "gamma_gpu_policy.h"
++#if __has_include(<dxcore.h>)
++#include <dxcore.h>
++#endif
+ 
+ REXCVAR_DEFINE_BOOL(d3d12_debug, false, "UI/D3D12", "Enable Direct3D 12 and DXGI debug layer")
+     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+@@ -39,6 +46,116 @@ REXCVAR_DEFINE_INT32(d3d12_queue_priority, 1, "UI/D3D12",
+ 
+ namespace rex::ui::d3d12 {
+ 
++namespace {
++using Microsoft::WRL::ComPtr;
++using gamma_gpu::Kind;
++struct GammaCard {
++  ComPtr<IDXGIAdapter1> adapter;
++  Kind kind = Kind::unknown;
++  bool software = false;
++};
++
++// DXCore and DXGI can enumerate in different orders. Match the current
++// device by LUID, then use the driver's integrated status when available.
++class GammaAdapterTypes {
++ public:
++#if defined(_DXCOREEXTMODULE_H_) && _WIN32_WINNT >= _WIN32_WINNT_WIN10
++  GammaAdapterTypes() {
++    module_ = LoadLibraryExW(L"dxcore.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
++    if (module_) {
++      using Create = HRESULT(WINAPI*)(REFIID, void**);
++      auto create = reinterpret_cast<Create>(GetProcAddress(module_, "DXCoreCreateAdapterFactory"));
++      if (create) create(IID_PPV_ARGS(&factory_));
++    }
++  }
++  ~GammaAdapterTypes() {
++    factory_.Reset();
++    if (module_) FreeLibrary(module_);
++  }
++  Kind Identify(LUID id) const {
++    ComPtr<IDXCoreAdapter> info;
++    bool integrated = false;
++    if (factory_ && SUCCEEDED(factory_->GetAdapterByLuid(id, IID_PPV_ARGS(&info))) &&
++        info->IsPropertySupported(DXCoreAdapterProperty::IsIntegrated) &&
++        SUCCEEDED(info->GetProperty(DXCoreAdapterProperty::IsIntegrated,
++                                    sizeof(integrated), &integrated))) {
++      return integrated ? Kind::integrated : Kind::discrete;
++    }
++    return Kind::unknown;
++  }
++ private:
++  HMODULE module_ = nullptr;
++  ComPtr<IDXCoreAdapterFactory> factory_;
++#else
++  Kind Identify(LUID) const { return Kind::unknown; }
++#endif
++};
++
++template<typename Create>
++ComPtr<ID3D12Device> ChooseGammaAdapter(IDXGIFactory2* factory, Create create,
++                                       Kind want, IDXGIAdapter1** selected, Kind& kind) {
++  ComPtr<IDXGIFactory6> ranked;
++  factory->QueryInterface(IID_PPV_ARGS(&ranked));
++  const auto preference = want == Kind::integrated ? DXGI_GPU_PREFERENCE_MINIMUM_POWER
++                                                   : DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE;
++  GammaAdapterTypes types;
++  std::vector<GammaCard> cards;
++  for (UINT n = 0;; ++n) {
++    GammaCard card;
++    HRESULT hr = ranked ? ranked->EnumAdapterByGpuPreference(n, preference, IID_PPV_ARGS(&card.adapter))
++                        : factory->EnumAdapters1(n, &card.adapter);
++    if (hr != S_OK) {
++      if (n == 0 && ranked) {
++        ranked.Reset();
++        hr = factory->EnumAdapters1(n, &card.adapter);
++      }
++      if (hr != S_OK) break;
++    }
++    DXGI_ADAPTER_DESC1 desc{};
++    if (FAILED(card.adapter->GetDesc1(&desc))) continue;
++    card.software = (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0;
++    if (card.software) continue;
++    card.kind = types.Identify(desc.AdapterLuid);
++    cards.emplace_back(std::move(card));
++  }
++  ComPtr<ID3D12Device> device, fallback;
++  size_t fallback_index = cards.size();
++  Kind fallback_kind = Kind::unknown;
++  auto selected_index = gamma_gpu::Pick(cards, want, [&](size_t i) {
++    const auto& card = cards[i];
++    if (FAILED(create(card.adapter.Get(), D3D_FEATURE_LEVEL_11_0,
++                      IID_PPV_ARGS(device.ReleaseAndGetAddressOf()))))return false;
++    Kind detected = card.kind;
++    if (detected == Kind::unknown) {
++      // Older Windows without DXCore: use the actual D3D12 memory
++      // architecture as a fallback instead of a VRAM-size heuristic.
++      D3D12_FEATURE_DATA_ARCHITECTURE arch{};
++      if (SUCCEEDED(device->CheckFeatureSupport(D3D12_FEATURE_ARCHITECTURE, &arch, sizeof(arch))))
++        detected = arch.UMA ? Kind::integrated : Kind::discrete;
++    }
++    if (detected == want) {
++      kind = detected;
++      return true;
++    }
++    if (!fallback || gamma_gpu::Rank(want,detected) < gamma_gpu::Rank(want,fallback_kind)) {
++      fallback = device;
++      fallback_index = i;
++      fallback_kind = detected;
++    }
++    device.Reset();
++    return false;
++  });
++  if (selected_index == cards.size()) {
++    if (!fallback) return {};
++    selected_index = fallback_index;
++    device = fallback;
++    kind = fallback_kind;
++  }
++  *selected = cards[selected_index].adapter.Detach();
++  return device;
++}
++}  // namespace
++
+ bool D3D12Provider::IsD3D12APIAvailable() {
+   HMODULE library_d3d12 = LoadLibraryW(L"D3D12.dll");
+   if (!library_d3d12) {
+@@ -253,7 +370,15 @@ bool D3D12Provider::Initialize() {
+   // Choose the adapter.
+   uint32_t adapter_index = 0;
+   IDXGIAdapter1* adapter = nullptr;
+-  while (dxgi_factory->EnumAdapters1(adapter_index, &adapter) == S_OK) {
++  const char* pref = std::getenv("GAMMA_GPU");
++  const bool gamma_policy = std::getenv("GAMMA_PROFILE") && REXCVAR_GET(d3d12_adapter) == -1;
++  const Kind want = pref && std::strcmp(pref, "integrated")==0 ? Kind::integrated : Kind::discrete;
++  Kind actual = Kind::unknown;
++  ComPtr<ID3D12Device> gamma_device;
++  if (gamma_policy) {
++    gamma_device = ChooseGammaAdapter(dxgi_factory,pfn_d3d12_create_device_,want,&adapter,actual);
++  }
++  while (!gamma_policy && dxgi_factory->EnumAdapters1(adapter_index, &adapter) == S_OK) {
+     DXGI_ADAPTER_DESC1 adapter_desc;
+     if (SUCCEEDED(adapter->GetDesc1(&adapter_desc))) {
+       if (SUCCEEDED(pfn_d3d12_create_device_(adapter, D3D_FEATURE_LEVEL_11_0, _uuidof(ID3D12Device),
+@@ -291,6 +416,17 @@ bool D3D12Provider::Initialize() {
+     dxgi_factory->Release();
+     return false;
+   }
++  ID3D12Device* device = gamma_device.Detach();
++  if (!device && FAILED(pfn_d3d12_create_device_(adapter, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&device)))) {
++    REXLOG_ERROR("Failed to create a Direct3D 12 feature level 11_0 device");
++    adapter->Release();
++    dxgi_factory->Release();
++    return false;
++  }
++  if (gamma_policy) {
++    REXGPU_INFO("GAMMA GPU requested={} active={} fallback={}", gamma_gpu::Name(want),
++                gamma_gpu::Name(actual), actual != want ? 1 : 0);
++  }
+   adapter_vendor_id_ = GpuVendorID(adapter_desc.VendorId);
+   int adapter_name_mb_size =
+       WideCharToMultiByte(CP_UTF8, 0, adapter_desc.Description, -1, nullptr, 0, nullptr, nullptr);
+@@ -303,14 +439,6 @@ bool D3D12Provider::Initialize() {
+     }
+   }
+ 
+-  // Create the Direct3D 12 device.
+-  ID3D12Device* device;
+-  if (FAILED(pfn_d3d12_create_device_(adapter, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&device)))) {
+-    REXLOG_ERROR("Failed to create a Direct3D 12 feature level 11_0 device");
+-    adapter->Release();
+-    dxgi_factory->Release();
+-    return false;
+-  }
+   adapter->Release();
+ 
+   // Configure the Direct3D 12 debug info queue.
+diff --git a/src/ui/d3d12/gamma_gpu_policy.h b/src/ui/d3d12/gamma_gpu_policy.h
+new file mode 100644
+--- /dev/null
++++ b/src/ui/d3d12/gamma_gpu_policy.h
+@@ -0,0 +1,22 @@
++// Gamma graphics adapter policy. Do not persist enumeration indices.
++#pragma once
++#include <cstddef>
++#include <cstdint>
++namespace gamma_gpu {
++enum class Kind { unknown, discrete, integrated };
++inline const char* Name(Kind k) {
++  return k==Kind::discrete ? "discrete" : k==Kind::integrated ? "integrated" : "unknown";
++}
++// Lower is better. Preserve Windows' preference order inside a tier.
++constexpr int Rank(Kind requested,Kind actual) {
++  return requested==actual ? 0 : actual==Kind::unknown ? 1 : 2;
++}
++template<class Candidates,class TryOpen>
++std::size_t Pick(const Candidates& cards,Kind want,TryOpen open){
++  for(int tier=0;tier<=2;++tier) {
++    for(std::size_t i=0;i<cards.size();++i)
++      if(!cards[i].software && Rank(want,cards[i].kind)==tier && open(i))return i;
++  }
++  return cards.size();
++}
++}

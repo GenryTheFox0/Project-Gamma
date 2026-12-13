@@ -14,7 +14,7 @@ using Timer=System.Windows.Forms.Timer;
 [assembly:System.Reflection.AssemblyTitle("Project Gamma  /  Setup")]
 [assembly:System.Reflection.AssemblyProduct("Project Gamma Beta 1")]
 [assembly:System.Reflection.AssemblyCompany("GenryTheFox")]
-[assembly:System.Reflection.AssemblyVersion("0.1.1.0")]
+[assembly:System.Reflection.AssemblyVersion("0.1.2.0")]
 
 sealed class GammaSetup:Form {
     const int W=1080,H=648;

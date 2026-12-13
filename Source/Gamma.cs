@@ -14,7 +14,7 @@ using System.Runtime.InteropServices;
 [assembly:System.Reflection.AssemblyProduct("Project Gamma")]
 [assembly:System.Reflection.AssemblyCompany("GenryTheFox")]
 [assembly:System.Reflection.AssemblyCopyright("GenryTheFox")]
-[assembly:System.Reflection.AssemblyVersion("0.1.1.0")]
+[assembly:System.Reflection.AssemblyVersion("0.1.2.0")]
 
 sealed partial class Gamma : Form {
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern uint GetPrivateProfileInt(string section,string name,int def,string file);
@@ -34,8 +34,8 @@ sealed partial class Gamma : Form {
     static readonly string data=P(@"TRG\Base\IncredibleHulk\games\incredible_hulk\game");
     readonly Dictionary<string,int> cfg=new Dictionary<string,int>();
     void LoadPref(){
-      var keys="Russian Keyboard PreferKeyboard Fullscreen Vsync AA Aniso Sensitivity Mouse Music Sounds Live Sparks MusicVol SfxVol Threads Hints Width Minimize FX4K SceneScale DirectColor".Split(' ');
-      int[] defaults={1,1,0,0,1,0,3,150,1,1,1,1,1,30,35,3,1,1920,1,1,2,1};
+      var keys="Russian Keyboard PreferKeyboard Fullscreen Vsync AA Aniso Sensitivity Mouse Music Sounds Live Sparks MusicVol SfxVol Threads Hints Width Minimize FX4K SceneScale DirectColor IntegratedGPU".Split(' ');
+      int[] defaults={1,1,0,0,1,0,3,150,1,1,1,1,1,30,35,3,1,1920,1,1,2,1,0};
       for(int i=0;i<keys.Length;i++)cfg[keys[i]]=(int)GetPrivateProfileInt("PC",keys[i],defaults[i],ini);
     }
     void Put(string key,int value){cfg[key]=value;WritePrivateProfileString("PC",key,value.ToString(),ini);}
@@ -150,7 +150,7 @@ sealed partial class Gamma : Form {
       int w=DisplayWidth(), scene=SceneScale();
       var aa=cfg["AA"]==0?"none":cfg["AA"]==1?"fxaa":"fxaa_extreme";
       return "\"--game_data_root="+data+"\" \"--user_data_root="+P(@"Gamma\Saves")+"\" \"--log_file="+P(@"logs\gamma.log")+"\""+
-      " --resolution=1080p --window_width="+w+" --window_height="+(w*9/16)+" --fullscreen="+B("Fullscreen")+
+      " --resolution=1080p --d3d12_adapter=-1 --window_width="+w+" --window_height="+(w*9/16)+" --fullscreen="+B("Fullscreen")+
       " --vsync="+B("Vsync")+" --store_shaders=true --resolution_scale="+scene+" --draw_resolution_scale_x="+scene+" --draw_resolution_scale_y="+scene+" --d3d12_pipeline_creation_threads="+cfg["Threads"]+
       " --swap_post_effect="+aa+" --anisotropic_override="+cfg["Aniso"]+" --mnk_mode="+B("Keyboard")+" --mnk_mouse="+B("Mouse")+
       " --mnk_sensitivity="+(cfg["Sensitivity"]*.01).ToString("0.00",System.Globalization.CultureInfo.InvariantCulture)+
@@ -189,6 +189,7 @@ sealed partial class Gamma : Form {
         if(SavePath()!=null)Backup();
         var s=new ProcessStartInfo(titleExe,Args()){WorkingDirectory=Path.GetDirectoryName(titleExe),UseShellExecute=false};
         s.EnvironmentVariables["GAMMA_PROFILE"]=ini;
+        s.EnvironmentVariables["GAMMA_GPU"]=cfg["IntegratedGPU"]==1?"integrated":"discrete";
         s.EnvironmentVariables["GAMMA_FX_MODE"]=cfg["FX4K"]==1?"2160":"1080";
         foreach(string opt in new[]{"GAMMA_CAPTURE_LAB","GAMMA_NATIVE_COLOR","GAMMA_COMPAT","HULK_GPU_TRACE","GAMMA_OPEN_SETTINGS","HULK_TEST_BACKGROUND"})
           s.EnvironmentVariables.Remove(opt);
@@ -232,6 +233,7 @@ sealed partial class Gamma : Form {
         else if(id==34)Toggle("Vsync");
         else if(id==55)Toggle("FX4K");
         else if(id==56 && SceneScale()>1)Toggle("DirectColor");
+        else if(id==57||id==58)Put("IntegratedGPU",id-57);
         else if(id>=35&&id<=37)Put("AA",id-35);
         else if(id>=40&&id<=43)Put("Aniso",id-38);
         else if(id>=45&&id<=47){Put("Width",new int[]{1280,1600,1920}[id-45]);Put("Fullscreen",0);}
@@ -419,7 +421,7 @@ sealed partial class Gamma : Form {
     }
     void Section(string title,int x,int y){Label(title,x,y,18,green,2);}
     void GraphicsPage(){
-      Head(T("Графика","Graphics"),T("Выбери разрешение 3D-сцены. Новые настройки вступят в силу при следующем запуске.","Choose the 3D rendering resolution. Changes take effect next launch."));
+      Head(T("Графика","Graphics"),T("Выбери видеокарту и разрешение сцены. Изменения вступят в силу при следующем запуске.","Choose your GPU and rendering resolution. Changes take effect next launch."));
       string[] presets={T("Апскейл Gamma","Gamma upscale"),"Quad HD","Ultra HD"};
       string[] detail={T("1280 × 720  •  Быстрый режим","1280 × 720  •  Performance"),T("2560 × 1440  •  Рекомендуем","2560 × 1440  •  Recommended"),T("3840 × 2160  •  Высокая нагрузка","3840 × 2160  •  High GPU load")};
       for(int i=0;i<3;i++){
@@ -428,12 +430,16 @@ sealed partial class Gamma : Form {
         Panel(x,189,385,89,sel,0,hot);Label(presets[i],x+25,201,23,sel?green:light,2);Label(detail[i],x+25,238,16,light);
       }
       Panel(48,303,581,333);Panel(648,303,583,333);
-      Section(T("Экран","Display"),74,327);Switch(33,74,360,524,T("Во весь экран","Fullscreen"),"Fullscreen");
-      Switch(34,74,412,524,T("Вертикальная синхронизация","Vertical sync"),"Vsync");
-      Label(T("Размер окна","Window size"),74,476,16,light);
-      int[] res={1280,1600,1920};for(int i=0;i<3;i++)Badge(45+i,74+i*177,508,167,res[i]+" × "+(res[i]*9/16),cfg["Width"]==res[i]&&cfg["Fullscreen"]==0);
+      Section(T("Видеокарта","GPU"),74,330);
+      Badge(57,238,320,174,T("Дискретная","Dedicated"),cfg["IntegratedGPU"]!=1);
+      Badge(58,422,320,174,T("Встроенная","Integrated"),cfg["IntegratedGPU"]==1);
+      Label(T("Если выбранной карты нет, игра использует доступную.","If your GPU is unavailable, the game will use a compatible one."),74,370,15,mutedC);
+      Switch(33,74,397,524,T("Во весь экран","Fullscreen"),"Fullscreen");
+      Switch(34,74,442,524,T("Вертикальная синхронизация","Vertical sync"),"Vsync");
+      Label(T("Размер окна","Window size"),74,495,16,light);
+      int[] res={1280,1600,1920};for(int i=0;i<3;i++)Badge(45+i,74+i*177,526,167,res[i]+" × "+(res[i]*9/16),cfg["Width"]==res[i]&&cfg["Fullscreen"]==0);
       int scene=SceneScale();
-      Label(T("Сцена  ","Scene  ")+(scene*1280)+" × "+(scene*720)+T("    /    Вывод  ","    /    Output  ")+DisplayWidth()+" × "+(DisplayWidth()*9/16),74,580,15,mutedC);
+      Label(T("Сцена  ","Scene  ")+(scene*1280)+" × "+(scene*720)+T("    /    Вывод  ","    /    Output  ")+DisplayWidth()+" × "+(DisplayWidth()*9/16),74,586,15,mutedC);
       Section(T("Качество изображения","Image quality"),675,327);
       Label(T("Сглаживание","Anti-aliasing"),675,373,16,light);
       for(int i=0;i<3;i++)Badge(35+i,910+i*99,362,94,i==0?T("Выкл.","Off"):i==1?"FXAA":"FXAA +",cfg["AA"]==i);

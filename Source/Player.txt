@@ -3,7 +3,7 @@ GenryTheFox
 https://t.me/neoteamgenrythefox
 https://github.com/GenryTheFox0/Project-Gamma/releases
 
-Для запуска открой Project GAMMA.exe. В меню «Графика» режим Quad HD рисует сцену в 2560 × 1440. Если частота кадров низкая, выбери «Апскейл Gamma». При сбоях изображения попробуй выключить «Прямая передача текстур». Перезапусти игру после изменения настроек.
+Для запуска открой Project GAMMA.exe. В меню «Графика» выбери видеокарту. По умолчанию используется дискретная. Если она недоступна, игра выберет совместимую карту. После запуска посмотри название карты на вкладке «Консоль». В меню «Графика» режим Quad HD рисует сцену в 2560 × 1440. Если частота кадров низкая, выбери «Апскейл Gamma». При сбоях изображения попробуй выключить «Прямая передача текстур». Перезапусти игру после изменения настроек.
 
 Esc открывает паузу. Enter и пробел подтверждают выбор. Правая кнопка мыши или Backspace возвращает назад. Двигайся на WASD и поворачивай камеру мышью. Полная раскладка есть на вкладке «Управление». Сохранения находятся в Gamma\Saves, резервные копии в Gamma\Backups.
 
@@ -15,7 +15,7 @@ Esc открывает паузу. Enter и пробел подтверждаю�
 
 ENGLISH
 
-Open Project GAMMA.exe. Select Quad HD for a 2560 × 1440 scene. Try Gamma upscale for lower GPU load. If you see rendering issues, disable Direct texture transfer and restart the game. Switch launcher languages with RU / EN. Game localization is separate.
+Open Project GAMMA.exe. In Graphics choose Dedicated or Integrated. Dedicated is preferred by default. If unavailable, the game uses a compatible GPU. Check Console for the actual GPU name. Select Quad HD for a 2560 × 1440 scene. Try Gamma upscale for lower GPU load. If you see rendering issues, disable Direct texture transfer and restart the game. Switch launcher languages with RU / EN. Game localization is separate.
 
 Esc pauses. Enter or Space confirms. Right click or Backspace goes back. Use WASD and the mouse to move and look. See Controls for the full layout. Saves are in Gamma\Saves and backups in Gamma\Backups.
 

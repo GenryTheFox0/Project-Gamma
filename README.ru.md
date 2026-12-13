@@ -3,7 +3,7 @@
 # Project Gamma · Бета 1
 
 **Версия The Incredible Hulk 2008 года для Xbox 360 на Windows x64.**  
-[**Скачать Beta 1**](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.1.1/Project-Gamma-Setup.exe) · [ZIP](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.1.1/Project-Gamma-Beta-1-Windows-x64.zip) · [Telegram](https://t.me/neoteamgenrythefox) · [English](README.md) · [Скриншоты](README.md#screenshots) · [Сборка](BUILD.md)
+[**Скачать Beta 1**](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.1.2/Project-Gamma-Setup.exe) · [ZIP](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.1.2/Project-Gamma-Beta-1-Windows-x64.zip) · [Telegram](https://t.me/neoteamgenrythefox) · [English](README.md) · [Скриншоты](README.md#screenshots) · [Сборка](BUILD.md)
 
 В этой бете можно проверить графику, управление и стартовую миссию на заводе. Полное прохождение и стабильность на разных компьютерах ещё предстоит проверить.
 
@@ -16,6 +16,8 @@
 Установщик сверяет 115 файлов с изданием USA GameStop для Xbox 360. Другие регионы, изменённые архивы или неполные копии могут не пройти проверку. Для обычной установки оставь 5 ГБ свободного места, для ZIP с образом диска — до 15 ГБ. На ПК нужна видеокарта с DirectX 12. Лаунчер работает на русском и английском языках, перевод самой игры в работе.
 
 ## Графика и управление
+
+**Хотфикс v0.1.2** добавляет выбор видеокарты. В «Графике» выбери «Дискретная» или «Встроенная» и перезапусти игру. По умолчанию используется дискретная. Если выбранного типа нет, Gamma использует совместимую карту. Фактическая модель отображается в «Консоли» и попадает в отчёт. Предупреждение о числе логических процессоров теперь появляется один раз за сеанс.
 
 Для экрана 1080p начни с **Quad HD**. Сцена рисуется в 2560 × 1440 и уменьшается до размера окна. Для видеокарт с меньшим запасом мощности есть «Апскейл Gamma» с 720p. Режим **Ultra HD** рисует сцену в 3840 × 2160. Разрешение исходных текстур и роликов зависит от ресурсов игры.
 

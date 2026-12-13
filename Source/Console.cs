@@ -21,6 +21,12 @@ internal sealed class SessionLog : IDisposable {
     string pending="";
     public readonly List<string> Lines=new List<string>();
     public string Exit="",Started="",Mode="",Fault="";
+    public string GpuName {get;private set;}
+    public string GpuMode {get;private set;}
+    public bool Fallback {get;private set;}
+    string adapterLine="",policyLine="";
+    static readonly Regex Adapter=new Regex(@"\[gpu\]\s+(?:\[t\d+\]\s+)?DXGI adapter: ([\p{L}0-9 .()+,_\-®™]{1,128}) \(vendor 0x([0-9a-f]{4}), device 0x([0-9a-f]{4})\)\s*$",RegexOptions.IgnoreCase);
+    static readonly Regex Policy=new Regex(@"\[gpu\]\s+(?:\[t\d+\]\s+)?GAMMA GPU requested=(discrete|integrated) active=(discrete|integrated|unknown) fallback=([01])\s*$");
     public bool Active {get{return child!=null;}}
     public bool Failed {get{return (Exit!=""&&Exit!="0x00000000")||Fault!="";}}
     public SessionLog(string dir,string host){
@@ -31,7 +37,10 @@ internal sealed class SessionLog : IDisposable {
             var last=File.ReadAllLines(latest,Encoding.UTF8);
             if(last.Length>=4){
                 Started=last[0];Mode=last[1];Exit=last[2];Fault=last[3];
-                foreach(var line in last.Skip(4).Take(1000))Append(line);
+                foreach(var line in last.Skip(4).Take(1000)){
+                    if(line.StartsWith("#adapter ")||line.StartsWith("#policy "))ReadGpu(SafeLine(line));
+                    else Append(line);
+                }
             }
         }catch(IOException){}
     }
@@ -42,8 +51,25 @@ internal sealed class SessionLog : IDisposable {
             return "[private]  …";
         return Regex.Replace(text,@"[a-zA-Z0-9_\-+/=]{36,}","[redacted]");
     }
+    void ReadGpu(string line){
+        if(line.Contains("DXGI adapter: ")){
+            var match=Adapter.Match(line);
+            if(match.Success){
+                GpuName=match.Groups[1].Value.Trim();
+                adapterLine=match.Value.Trim();
+            }
+        }else if(line.Contains("GAMMA GPU requested=")){
+            var m=Policy.Match(line);
+            if(m.Success){
+                GpuMode=m.Groups[2].Value;
+                Fallback=m.Groups[3].Value=="1";
+                policyLine=m.Value.Trim();
+            }
+        }
+    }
     void Append(string line){
         string safe=SafeLine(line);
+        ReadGpu(safe);
         if(safe==""||(safe=="[private]  …"&&Lines.LastOrDefault()==safe))return;
         if(Lines.Count>=1200)Lines.RemoveRange(0,200);
         Lines.Add(safe);
@@ -72,7 +98,7 @@ internal sealed class SessionLog : IDisposable {
     }
     void Save(){
         try{
-            var content=new[]{Started,Mode,Exit,Fault}.Concat(Lines.Skip(Math.Max(0,Lines.Count-600)));
+            var content=new[]{Started,Mode,Exit,Fault,"#adapter "+adapterLine,"#policy "+policyLine}.Concat(Lines.Skip(Math.Max(0,Lines.Count-600)));
             File.WriteAllLines(latest,content,Encoding.UTF8);
         }catch(IOException){}
     }
@@ -80,6 +106,7 @@ internal sealed class SessionLog : IDisposable {
         if(Active)throw new InvalidOperationException("Game is already running");
         Started=DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss",CultureInfo.InvariantCulture);
         Mode=mode;Exit="";Fault="";Lines.Clear();offset=0;pending="";
+        GpuName=GpuMode=adapterLine=policyLine="";Fallback=false;
         before=File.GetLastWriteTimeUtc(crash);
         raw=Path.Combine(folder,"game-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".log");
         // Rotate only session logs that this launcher owns. No user files or saves.
@@ -126,6 +153,15 @@ internal sealed class SessionLog : IDisposable {
         var s=new StringBuilder("Project Gamma  /  "+VersionInfo.Number+"  /  Windows x64\r\n");
         if(Regex.IsMatch(Started,@"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$"))s.AppendLine(Started);
         if(Regex.IsMatch(Mode,@"^D3D12  \d{3,4}p -> \d{3,4}p  FX \d{4}p  Direct (on|off)$"))s.AppendLine(Mode);
+        var gpu=Adapter.Match(adapterLine);
+        if(gpu.Success){
+            string title=gpu.Groups[1].Value.Trim();
+            if(!Regex.IsMatch(title,@"(?i)^(NVIDIA|AMD|Intel|Radeon|GeForce|Qualcomm|Microsoft|Arm|Adreno)\b")||
+               Regex.IsMatch(title,@"(?i)private|secret|auth|token|key|password|credential|[a-z0-9]{24}"))title="DXGI";
+            s.AppendLine("GPU  "+title+"  "+gpu.Groups[2].Value+":"+gpu.Groups[3].Value);
+        }
+        var policy=Policy.Match(policyLine);
+        if(policy.Success)s.AppendLine("Requested  "+policy.Groups[1].Value+"  Active  "+policy.Groups[2].Value+"  Fallback  "+policy.Groups[3].Value);
         s.AppendLine(Active?"State  running":Regex.IsMatch(Exit,@"^0x[0-9A-F]{8}$")?"Exit  "+Exit:"Exit  unavailable");
         if(Regex.IsMatch(Fault,@"^(?:Exception|Launch failed) 0x[0-9A-Fa-f]{8}$"))s.AppendLine(Fault);
         var results=new List<string>();
@@ -163,7 +199,12 @@ sealed partial class Gamma {
         }
     }
     void LogPage(){
-        Head(T("Консоль","Console"),T("Здесь видны сообщения игры и результат последнего запуска.","Live game messages and the result of your last session."));
+        string gpu=String.IsNullOrEmpty(console.GpuName)?T("Видеокарта появится здесь после запуска игры.","The active GPU will appear here after launch."):
+            (console.Active?T("Видеокарта  ","GPU  "):T("Последний запуск  ","Last session  "))+console.GpuName;
+        if(console.GpuMode=="integrated")gpu+=T("  /  Встроенная","  /  Integrated");
+        if(console.GpuMode=="discrete")gpu+=T("  /  Дискретная","  /  Dedicated");
+        if(console.Fallback)gpu+=T("  ·  Выбранная карта недоступна","  ·  Requested GPU unavailable");
+        Head(T("Консоль","Console"),gpu);
         string state=console.Active?T("Игра запущена","Running"):console.Failed?T("Сбой","Failed"):console.Exit!=""?T("Завершено","Exited"):console.Started!=""?T("Сеанс прерван","Session interrupted"):T("Ожидание запуска","Ready");
         Color accent=console.Failed?C(0xff906e):green;
         Panel(48,184,1182,399);

@@ -3,7 +3,7 @@
 # Project Gamma
 
 **The Incredible Hulk (2008) · Unofficial Xbox 360 port for Windows x64**  
-[**Download Beta 1**](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.1.1/Project-Gamma-Setup.exe) · [ZIP](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.1.1/Project-Gamma-Beta-1-Windows-x64.zip) · [Русская версия](README.ru.md) · [Telegram](https://t.me/neoteamgenrythefox) · [Building from source](BUILD.md)
+[**Download Beta 1**](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.1.2/Project-Gamma-Setup.exe) · [ZIP](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.1.2/Project-Gamma-Beta-1-Windows-x64.zip) · [Русская версия](README.ru.md) · [Telegram](https://t.me/neoteamgenrythefox) · [Building from source](BUILD.md)
 
 For years, PC players asked for the world and visual effects of the Xbox 360 release. Project Gamma brings that version to Windows with mouse look, keyboard prompts that switch as you play, and a fix for the grid that appeared when rendering above 720p.
 
@@ -22,6 +22,8 @@ The importer checks 115 files by SHA-256 against the USA GameStop build, title I
 The launcher speaks English and Russian. The game itself uses the original text. Russian game localization is in development.
 
 ## Graphics
+
+**Beta 1 hotfix v0.1.2** adds two GPU choices. In **Graphics**, choose **Dedicated** (default) or **Integrated**, then restart the game. If the requested type is unavailable, Gamma uses a compatible GPU. Check the actual model in **Console**. The report includes both your preference and the GPU in use. Repeated CPU scheduling warnings are limited to one per session.
 
 | Mode | Scene size | Suggested use |
 | --- | ---: | --- |
