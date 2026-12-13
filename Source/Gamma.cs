@@ -14,7 +14,7 @@ using System.Runtime.InteropServices;
 [assembly:System.Reflection.AssemblyProduct("Project Gamma")]
 [assembly:System.Reflection.AssemblyCompany("GenryTheFox")]
 [assembly:System.Reflection.AssemblyCopyright("GenryTheFox")]
-[assembly:System.Reflection.AssemblyVersion("0.1.0.0")]
+[assembly:System.Reflection.AssemblyVersion("0.1.1.0")]
 
 sealed partial class Gamma : Form {
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern uint GetPrivateProfileInt(string section,string name,int def,string file);

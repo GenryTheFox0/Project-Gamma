@@ -3,7 +3,7 @@
 # Project Gamma · Бета 1
 
 **Версия The Incredible Hulk 2008 года для Xbox 360 на Windows x64.**  
-[**Скачать Beta 1**](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.1.0/Project-Gamma-Setup.exe) · [ZIP](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.1.0/Project-Gamma-Beta-1-Windows-x64.zip) · [Telegram](https://t.me/neoteamgenrythefox) · [English](README.md) · [Скриншоты](README.md#screenshots) · [Сборка](BUILD.md)
+[**Скачать Beta 1**](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.1.1/Project-Gamma-Setup.exe) · [ZIP](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.1.1/Project-Gamma-Beta-1-Windows-x64.zip) · [Telegram](https://t.me/neoteamgenrythefox) · [English](README.md) · [Скриншоты](README.md#screenshots) · [Сборка](BUILD.md)
 
 В этой бете можно проверить графику, управление и стартовую миссию на заводе. Полное прохождение и стабильность на разных компьютерах ещё предстоит проверить.
 

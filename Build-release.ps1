@@ -19,7 +19,7 @@ $fx=Split-Path -Parent $csc
 & $csc /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll "/r:$fx\WPF\PresentationCore.dll" "/r:$fx\WPF\WindowsBase.dll" /r:System.Core.dll '/win32icon:Work\Package\Gamma\Assets\Gamma.ico' '/out:Work\Package\Project GAMMA.exe' '/resource:Source\PublicKey.xml,PublicKey.xml' Source\Gamma.cs Source\Console.cs Source\GammaMixer.cs Source\Updates.cs Source\Version.cs
 if($LASTEXITCODE){exit $LASTEXITCODE}
 Copy-Item -LiteralPath 'Source/Player.txt' -Destination "$pack\README.txt"
-[IO.File]::WriteAllText("$pack\Gamma.version","0.1.0",[Text.Encoding]::ASCII)
+[IO.File]::WriteAllText("$pack\Gamma.version","0.1.1",[Text.Encoding]::ASCII)
 python Source/Pack.py $Runtime
 if($LASTEXITCODE){exit $LASTEXITCODE}
 & $csc /nologo /target:winexe /codepage:65001 /platform:x64 /optimize+ /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:Microsoft.CSharp.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Core.dll /resource:Source\Disc.manifest,Disc.manifest '/resource:media\gamma.png,Mark' '/resource:Work\GS06Exo2BlackItalic.ttf,Black' '/resource:Work\GS06Exo2SemiBold.ttf,SemiBold' /resource:Work\Package.zip,Package.zip '/win32icon:Work\Package\Gamma\Assets\Gamma.ico' /out:Release\Project-Gamma-Setup.exe Source\Art.cs Source\Setup.cs Source\Disc.cs Source\Music.cs Source\Version.cs

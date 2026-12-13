@@ -24,7 +24,7 @@ The build links the existing game objects with a release host without the consol
 
 ## Updating
 
-The default channel is `GenryTheFox0/Project-Gamma`. The local override `Gamma/releases.txt` accepts a single owner/repository name. The launcher checks the public release list on demand, including published pre-releases. A version must have a numeric tag such as `v0.2.0`, be strictly newer, and provide both `Project-Gamma-Setup.exe` and `Project-Gamma-Setup.exe.sig`. The ZIP for manual installation is optional. Do not rename the two updater assets.
+The default channel is `GenryTheFox0/Project-Gamma`. The local override `Gamma/releases.txt` accepts a single owner/repository name. The launcher reads the numeric tag from update-channel.txt on main. If that request fails it checks the public release list, including published pre-releases. Update this pointer after publishing and verifying the assets. A version must have a numeric tag such as `v0.2.0`, be strictly newer, and provide both `Project-Gamma-Setup.exe` and `Project-Gamma-Setup.exe.sig`. The ZIP for manual installation is optional. Do not rename the two updater assets.
 
 The detached signature covers the project identifier, numeric version and SHA-256 digest. The launcher pins the public verification key. Changing the repository alone does not grant signing authority. No API token is needed. The update signature is distinct from Windows Authenticode.
 
