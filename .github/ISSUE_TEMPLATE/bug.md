@@ -1,15 +1,21 @@
 ---
-name: Beta feedback
-about: Report a crash or a visual issue
-title: "[Beta 1] "
+name: Report a problem / Сообщить об ошибке
+about: Setup, gameplay, graphics, translation or mods / Установка, игра, графика, перевод или моды
+title: "[Beta 2] "
 ---
 
-**Where did it happen?** Include mission, location, and what you did just before it happened.
+English and Russian are both welcome. Можно писать по-русски.
 
-**What did you expect to see, and what happened instead?**
+**Where did it happen? / Где это произошло?**
 
-**Setup** — GPU, Windows version, rendering preset, Direct texture transfer on or off, input device.
+Include the installation step, mission or location. Укажите шаг установки, задание или место.
 
-**Console report** — Paste the result of Console → Copy report after reviewing it.
+**What happened and how can we reproduce it? / Что случилось и как это повторить?**
 
-Please leave out raw logs, local paths, private information, saved games, disc files and memory dumps.
+**Which settings were you using? / Какие настройки были выбраны?**
+
+Windows, graphics card, 30 or 60 FPS, language and active mods.
+Версия Windows, видеокарта, 30 или 60 кадров/с, язык и включённые моды.
+
+Remove personal details and local paths from any log excerpts. Please leave out game files, saves and crash dumps.
+Уберите из фрагментов журнала личные данные и пути к папкам. Игровые файлы, сохранения и дампы прикладывать не нужно.
