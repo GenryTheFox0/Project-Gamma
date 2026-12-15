@@ -1,84 +1,46 @@
-![Project Gamma · Beta 1](media/cover.png)
+# Project GAMMA Beta 2 · Windows x64
 
-# Project Gamma
+Eighteen years after the original release, Hulk is back at the factory. The smoke and fire no longer break into a grid in the opening scene. You can now set the frame rate inside the game, change the look of Hulk and move objects around the city with the new mod tools.
 
-**The Incredible Hulk (2008) · Unofficial Xbox 360 port for Windows x64**  
-[**Download Beta 1**](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.1.2/Project-Gamma-Setup.exe) · [ZIP](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.1.2/Project-Gamma-Beta-1-Windows-x64.zip) · [Русская версия](README.ru.md) · [Telegram](https://t.me/neoteamgenrythefox) · [Building from source](BUILD.md)
+**[Download the all-in-one installer](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.2.0/Project-Gamma-Beta-2-Setup.exe)** · [Русская инструкция](https://github.com/GenryTheFox0/Project-Gamma/blob/v0.2.0/README.ru.md)
 
-For years, PC players asked for the world and visual effects of the Xbox 360 release. Project Gamma brings that version to Windows with mouse look, keyboard prompts that switch as you play, and a fix for the grid that appeared when rendering above 720p.
+- Choose 1440p at 30 FPS for detail or try 60 FPS with reconstructed 1080p. A 720p option is available in PC Settings.
+- Choose English or Russian independently of the setup language. Original voices are retained. The Russian text is still being edited.
+- Pick any combination of the Eggman skin by DeathCold, Gamma Studio, and the mod SDK with Gamma World. Leave Eggman unchecked for the original character skin.
+- Gamma Studio manages load order and shows conflicts. Gamma World is an experimental placement editor. ZIP tools and scripts need Python 3.10 or later.
 
-**Beta 1 is an early graphics and controls test.** The opening and first factory sequence have been tested. A full playthrough, later missions and performance across GPUs are still unverified. Do not rely on this build for your only copy of a save.
+**Install in a new folder.** Choose your USA GameStop Xbox 360 copy as an ISO, XISO, ZIP or extracted folder. Existing Beta 1 players can select the original game data from their previous installation. The Beta 1 updater cannot install this version. Back up your saves first.
 
-![Inside the factory, captured by GenryTheFox](media/factory.png)
+**Test coverage.** The opening, first factory QTE and start of combat were tested on an RTX 5060. The experimental mode averaged about 58 FPS after the QTE with some long frames. Later missions, full completion and performance on other systems still need testing. Please include the mission, GPU and profile in a bug report.
 
-## Install
+![Game language, profiles and optional components](media/beta2/en-setup.png)
 
-1. Download **Project-Gamma-Setup.exe** from the project's GitHub Releases. The source archive is for developers.
-2. Drag a compatible Xbox 360 ISO, ZIP or extracted game folder into the installer. A ZIP can contain a single ISO or a folder tree. Select a new or empty destination.
-3. Select **Install**, then **Open launcher**. Pick a graphics mode and press **Play**.
+### Moving from Beta 1
 
-The importer checks 115 files by SHA-256 against the USA GameStop build, title ID `534507F1`. A renamed ISO is fine. A different executable, region, modified archive or incomplete dump will be rejected. Your source stays in place. Allow 5 GB of free space for the installation or up to 15 GB when the ZIP contains an ISO. Use a short writable path.
+Select the original game data from `TRG/Base/IncredibleHulk/games/incredible_hulk/game` in your old installation. Back up `Gamma/Saves` with both games closed. Copy it into an empty Beta 2 profile and leave the old DLLs and settings in place.
 
-The launcher speaks English and Russian. The game itself uses the original text. Russian game localization is in development.
+### Controls and mod tools
 
-## Graphics
+Open **Settings → PC Settings** to choose resolution, effects and frame rate independently. Restart to apply graphics or language changes. Esc pauses, Enter or Space confirms and Backspace goes back. Right-click grabs in gameplay. Move the mouse to turn the camera.
 
-**Beta 1 hotfix v0.1.2** adds two GPU choices. In **Graphics**, choose **Dedicated** (default) or **Integrated**, then restart the game. If the requested type is unavailable, Gamma uses a compatible GPU. Check the actual model in **Console**. The report includes both your preference and the GPU in use. Repeated CPU scheduling warnings are limited to one per session.
+[Download Gamma Studio, World and the SDK](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.2.0/Gamma-Studio-SDK-Beta-2.zip) · [Frame timings](Performance.md) · [Telegram](https://t.me/neoteamgenrythefox)
 
-| Mode | Scene size | Suggested use |
-| --- | ---: | --- |
-| Gamma upscale | 1280 × 720 | Lower GPU load |
-| Quad HD | 2560 × 1440 | Recommended for a 1080p screen |
-| Ultra HD | 3840 × 2160 | More headroom and 4K testing |
-
-The window size and render size are independent. Quad HD renders 3D at 1440p and filters it down to a 1080p screen. Original assets and videos keep their own resolutions. The **4K effects** option applies to selected effects and atlases.
-
-In the original colour and depth shuffle, a fractional pixel index could introduce a repeating pattern. Gamma corrects the sampling phase and transfers compatible colour surfaces between GPU textures. Other passes, depth, command processing and synchronization still use the ReXGlue Xenos D3D12 backend. If the image breaks, disable **Direct texture transfer**, restart, and include the result in your report.
-
-| Earlier 2× render | Beta 1 with the correction |
+| Gamma Studio | Gamma World |
 | --- | --- |
-| ![Earlier grid around the lamp](media/grid-before.png) | ![Cleaner window frames and lamp](media/grid-after.png) |
+| ![Mod manager](media/beta2/studio.png) | ![Placement editor](media/beta2/world.png) |
 
-These are crops from separate runs of the opening sequence. Compare the lamp and railing. Moving characters differ between runs.
+![Eggman after the factory QTE](media/beta2/eggman.png)
 
-## Controls
+The optional Eggman skin is by [DeathCold](https://www.moddb.com/games/the-incredible-hulk-video-game/addons/eggman-dr-robotnic-skin-mod). Disable it in Studio or remove the Eggman entry in `Mods/enabled.txt` while the game is closed.
 
-| Action | Default |
-| --- | --- |
-| Move / camera | WASD / mouse |
-| Attack / grab | Left click / right click or E |
-| Jump / confirm | Space / Space or Enter |
-| Pause / back | Esc / Backspace or right click |
-| Right stick click | Middle mouse or K |
+![Fire and smoke before and after the 720p fix](media/beta2/720-before-after.png)
 
-Choose **Automatic** for in-game keyboard and controller prompt switching. See **Controls** in the launcher for the whole layout. Backtick no longer opens a developer overlay.
-
-## Updates and crash reports
-
-Choose **About → Check for updates**. The launcher checks GitHub when you ask, prompts before downloading, verifies the version, SHA-256 and project signature, then starts the installer. You can also close the game and use **Update** in a newer installer. Keep the game folder, `Gamma/Saves`, and `Gamma/settings.ini` together. Previous program files go to `Gamma/Backups`.
-
-If the game closes unexpectedly, open **Console → Copy report**. Include your mission, GPU, graphics mode and reproduction steps. The report only includes selected technical fields. Review it before sharing. Raw logs may contain local paths. Never attach a disc image, save, game executable, crash dump, credentials or an entire logs folder.
-
-## Screenshots
-
-| [Setup](media/setup.png) | [Launcher](media/launcher.png) |
-| --- | --- |
-| ![Setup](media/setup.png) | ![Home](media/launcher.png) |
-| [Graphics](media/graphics.png) | [Console during a diagnostic test](media/console.png) |
-| ![Graphics](media/graphics.png) | ![Console](media/console.png) |
-| [Controller and mouse](media/input.png) | [In-game prompts](media/controls.png) |
-| ![Input](media/input.png) | ![PC prompts](media/controls.png) |
-| [Opening alley](media/alley.png) | [Factory close-up](media/emergence.png) |
-| ![Opening](media/alley.png) | ![Factory](media/emergence.png) |
-
-## Looking ahead to Beta 2
-
-The plan is to provide an SDK for mod authors, add PC options to the original in-game Settings menu, write and review a Russian translation, and test a 100% completion run. These are development targets for the next beta.
+The [build notes](BUILD.md) and launcher sources describe Beta 1. The Beta 2 installer and SDK are distributed through Releases.
 
 ## Credits
 
-**GenryTheFox** — Project Gamma, PC integration, graphics fixes, setup, launcher and testing.  
-Based on [The Incredible Hulk Recompiled](https://github.com/TekRantGaming/incredible-hulk-recompiled) by **TekRantGaming**.  
+**GenryTheFox** — Project Gamma, PC integration, graphics fixes, setup, launcher and testing.
+Based on [The Incredible Hulk Recompiled](https://github.com/TekRantGaming/incredible-hulk-recompiled) by **TekRantGaming**.
 Built with [ReXGlue](https://github.com/rexglue/rexglue-sdk) and technology from [Xenia](https://github.com/xenia-project/xenia). Thanks to [AD010](https://github.com/AD010/Hulk-NativePC-Source) for research and R15_Perry and the Hulk community for keeping the project moving.
 
 The original game was developed by Edge of Reality and published by SEGA. This is an independent fan project. Game content and trademarks belong to their respective owners. Third-party notices are in [licenses](licenses/).
