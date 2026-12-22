@@ -25,7 +25,7 @@
 
 1. **[Download the installer](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.3.3/Project-Gamma-Beta-3-Preview-Setup.exe)** and open it.
 2. **Drop your Xbox 360 game into the window.** An ISO, a ZIP or an extracted game folder works.
-3. **Choose your game language** and click **Install**. When setup finishes, click **Play**.
+3. **Choose the language** and click **Install**. To keep your progress, click **Import save** before your first launch. Otherwise, click **Play**.
 
 The defaults are ready to use: 1080p at up to 60 FPS. To play as Eggman or pick your mod tools, open **Customize** before installing.
 
@@ -60,7 +60,7 @@ At the factory, you could still see blocks in the fire and smoke at 720p. Beta 2
 
 ### Beta 3 · The factory lights
 
-The factory's own light was too strong: the fire washed out the concrete, and Hulk's strikes lost their green trail. Beta 3 restores the original balance on the game's new Windows runtime — no emulator DLLs, just your disc copy.
+The new Windows runtime brings back the contrast in the factory. You can see the wall through the glow of the fire, and Hulk’s punches leave a green trail again.
 
 | The factory in Brazil | Hulk's strikes |
 | :---: | :---: |
@@ -93,11 +93,11 @@ Open **Settings → PC Settings** to choose language, resolution and frame rate.
 <details>
 <summary><strong>Which graphics mode should I pick?</strong></summary>
 
-- **1080p · up to 60 FPS** is the default. The game reconstructs the picture from 720p.
+- **1080p · up to 60 FPS** is the default. You can change the frame rate cap independently of resolution.
 - **1440p · 30 FPS** gives you more detail. On a Full HD display the game scales the picture down to fit.
 - **720p** reduces the load on your graphics card. You can select it in the game.
 
-[See the performance tests](Performance.md)
+[Beta 2 performance tests](Performance.md)
 
 </details>
 
@@ -126,7 +126,7 @@ Guides are included in the `SDK` folder. For packed levels, keep DATASETS on and
 
 This is a public beta. We've tested the opening and the factory combat. A full playthrough is still unverified. The game keeps its original voices. The Russian text is still being edited.
 
-[Report a problem](https://github.com/GenryTheFox0/Project-Gamma/issues/new?template=bug.md) in English or Russian. Include the mission, what happened, your graphics card and the settings you picked. Session logs are in `logs`. Remove personal details before sharing an excerpt.
+[Report a problem](https://github.com/GenryTheFox0/Project-Gamma/issues/new?template=bug.md) in English or Russian. Include the mission, what happened, your graphics card and the settings you picked. Session logs are in `Gamma/Direct/logs`. Remove personal details before sharing an excerpt.
 
 <details>
 <summary><strong>Other downloads and compatibility</strong></summary>
@@ -139,6 +139,6 @@ The game runs on Windows x64 with DirectX 12. Setup verifies 115 files from the 
 
 ## Credits
 
-**GenryTheFox** — PC integration, graphics, controls and mod tools. Based on [The Incredible Hulk Recompiled](https://github.com/TekRantGaming/incredible-hulk-recompiled) by **TekRantGaming**, built with [ReXGlue](https://github.com/rexglue/rexglue-sdk) and technology from [Xenia](https://github.com/xenia-project/xenia). Thanks to [AD010](https://github.com/AD010/Hulk-NativePC-Source) for research, DeathCold for the skin, R15_Perry and everyone testing the game.
+**GenryTheFox** — PC integration, graphics, controls and mod tools. Based on [The Incredible Hulk Recompiled](https://github.com/TekRantGaming/incredible-hulk-recompiled) by **TekRantGaming**. Earlier releases used [ReXGlue](https://github.com/rexglue/rexglue-sdk) and technology from [Xenia](https://github.com/xenia-project/xenia). Thanks to [AD010](https://github.com/AD010/Hulk-NativePC-Source) for research, DeathCold for the skin, R15_Perry and everyone testing the game.
 
 Edge of Reality developed the original game and SEGA published it. Project GAMMA is an independent fan project. [Third-party notices](licenses/).
