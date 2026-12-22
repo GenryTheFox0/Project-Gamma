@@ -10,33 +10,33 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.2.0/Project-Gamma-Beta-2-QuickSetup.exe"><img src="media/beta2/download-en.svg" width="344" alt="Download for Windows"></a><br>
-  <strong>Beta 2</strong> · Windows x64 · Requires your Xbox 360 copy (USA GameStop)
+  <a href="https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.3.3/Project-Gamma-Beta-3-Preview-Setup.exe"><img src="media/beta2/download-en.svg" width="344" alt="Download for Windows"></a><br>
+  <strong>Beta 3</strong> · Windows x64 · Requires your Xbox 360 copy (USA GameStop)
 </p>
 
 <p align="center">
   <a href="README.ru.md">Русский</a> &nbsp;·&nbsp;
-  <a href="https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.2.0">Release files</a> &nbsp;·&nbsp;
+  <a href="https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.3.3">Release files</a> &nbsp;·&nbsp;
   <a href="https://t.me/neoteamgenrythefox">Telegram</a> &nbsp;·&nbsp;
   <a href="https://github.com/GenryTheFox0/Project-Gamma/issues/new?template=bug.md">Report a bug</a>
 </p>
 
 ## Start playing
 
-1. **[Download the installer](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.2.0/Project-Gamma-Beta-2-QuickSetup.exe)** and open it.
+1. **[Download the installer](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.3.3/Project-Gamma-Beta-3-Preview-Setup.exe)** and open it.
 2. **Drop your Xbox 360 game into the window.** An ISO, a ZIP or an extracted game folder works.
 3. **Choose your game language** and click **Install**. When setup finishes, click **Play**.
 
-The defaults are ready to use. To try 60 FPS, play as Eggman or pick your mod tools, open **Customize** before installing.
+The defaults are ready to use: 1080p at up to 60 FPS. To play as Eggman or pick your mod tools, open **Customize** before installing.
 
-![Project GAMMA setup with a drop area for the game and a language selector](media/beta2/quick-en.png)
+![Project GAMMA setup with a drop area for the game and a language selector](media/beta3/setup-en.png)
 
 <details>
-<summary><strong>Coming from Beta 1? Keep your progress</strong></summary>
+<summary><strong>Coming from Beta 2? Keep your progress</strong></summary>
 
-Keep your old installation. Click **Choose folder** and select `TRG/Base/IncredibleHulk/games/incredible_hulk/game` inside your Beta 1 folder. Choose a separate, empty destination for Beta 2. The Beta 1 updater cannot perform this migration.
+Close the game and back up your old `Gamma/Saves` folder. Install Beta 3 into a new, empty folder — not on top of Beta 2.
 
-Close both games and back up your old `Gamma/Saves` folder. Copy its contents into the empty `Gamma/Saves` folder in Beta 2. If you've already played Beta 2, back up that progress separately. Leave the old settings and DLLs in place.
+When setup says **Ready to play**, click **Import save** and choose the file named `HULK.SAV` inside your backup. Only an empty profile accepts an import, so move your progress in before you start playing. Your old installation stays untouched.
 
 </details>
 
@@ -57,6 +57,14 @@ These are separate runs of the opening scene, so the moving characters appear in
 At the factory, you could still see blocks in the fire and smoke at 720p. Beta 2 fixes those effects at the original resolution too. **Before** is on the left, **after** on the right.
 
 <p align="center"><img src="media/beta2/720-before-after.png" width="576" alt="Fire and smoke at 720p, before on the left and after on the right"></p>
+
+### Beta 3 · The factory lights
+
+The factory's own light was too strong: the fire washed out the concrete, and Hulk's strikes lost their green trail. Beta 3 restores the original balance on the game's new Windows runtime — no emulator DLLs, just your disc copy.
+
+| The factory in Brazil | Hulk's strikes |
+| :---: | :---: |
+| ![The factory fire with visible detail](media/beta3/factory.png) | ![A punch leaving a green trail](media/beta3/strike.png) |
 
 ## Screenshots
 
@@ -85,8 +93,8 @@ Open **Settings → PC Settings** to choose language, resolution and frame rate.
 <details>
 <summary><strong>Which graphics mode should I pick?</strong></summary>
 
+- **1080p · up to 60 FPS** is the default. The game reconstructs the picture from 720p.
 - **1440p · 30 FPS** gives you more detail. On a Full HD display the game scales the picture down to fit.
-- **1080p · 60 FPS** is experimental. The game reconstructs the picture from 720p. In our RTX 5060 test, the opening fight averaged about 58 FPS with some stalls.
 - **720p** reduces the load on your graphics card. You can select it in the game.
 
 [See the performance tests](Performance.md)
@@ -108,7 +116,7 @@ Use **Gamma Studio** to switch mods on and off, set their order and check for co
 <details>
 <summary><strong>Tools for mod creators</strong></summary>
 
-[Download Gamma Studio, Gamma World and the SDK separately](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.2.0/Gamma-Studio-SDK-Beta-2.zip). Scripts and ZIP tools in Studio require the SDK and Python 3.10 or later. You can play the game without Python.
+**Gamma Studio, Gamma World and the SDK are optional parts of setup.** Open **Customize** before installing to add them. Scripts and ZIP tools in Studio require the SDK and Python 3.10 or later. You can play the game without Python.
 
 Guides are included in the `SDK` folder. For packed levels, keep DATASETS on and enable only the `_Full` variant. If mods replace the same file, the last entry in `Mods/enabled.txt` wins. To disable the skin without Studio, close the game and remove the `Eggman` line from this file.
 
@@ -116,7 +124,7 @@ Guides are included in the `SDK` folder. For packed levels, keep DATASETS on and
 
 ## Need help?
 
-This is a public beta. We've tested the opening and the start of the first mission. A full playthrough is still unverified. The game keeps its original voices. The Russian text is still being edited.
+This is a public beta. We've tested the opening and the factory combat. A full playthrough is still unverified. The game keeps its original voices. The Russian text is still being edited.
 
 [Report a problem](https://github.com/GenryTheFox0/Project-Gamma/issues/new?template=bug.md) in English or Russian. Include the mission, what happened, your graphics card and the settings you picked. Session logs are in `logs`. Remove personal details before sharing an excerpt.
 
@@ -125,7 +133,7 @@ This is a public beta. We've tested the opening and the start of the first missi
 
 The game runs on Windows x64 with DirectX 12. Setup verifies 115 files from the USA GameStop edition for Xbox 360. It accepts ISO, XISO, a ZIP containing one game, a folder or `default.xex`. Your original game files stay in place.
 
-[ZIP with the original Beta 2 installer](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.2.0/Project-Gamma-Beta-2-Windows-x64.zip) · [All files and checksums](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.2.0) · [Beta 1 archive](https://github.com/GenryTheFox0/Project-Gamma/tree/v0.1.2) · [Beta 1 build notes](BUILD.md)
+[ZIP with the Beta 3 installer](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.3.3/Project-Gamma-Beta-3-Preview-Windows-x64.zip) · [All files and checksums](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.3.3) · [Beta 2 archive](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.2.0) · [Beta 1 archive](https://github.com/GenryTheFox0/Project-Gamma/tree/v0.1.2) · [Beta 1 build notes](BUILD.md)
 
 </details>
 

@@ -10,33 +10,33 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.2.0/Project-Gamma-Beta-2-QuickSetup.exe"><img src="media/beta2/download-ru.svg" width="344" alt="Скачать для Windows"></a><br>
-  <strong>Beta 2</strong> · Windows x64 · Нужна своя копия игры для Xbox 360 (USA GameStop)
+  <a href="https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.3.3/Project-Gamma-Beta-3-Preview-Setup.exe"><img src="media/beta2/download-ru.svg" width="344" alt="Скачать для Windows"></a><br>
+  <strong>Beta 3</strong> · Windows x64 · Нужна своя копия игры для Xbox 360 (USA GameStop)
 </p>
 
 <p align="center">
   <a href="README.md">English</a> &nbsp;·&nbsp;
-  <a href="https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.2.0">Все файлы релиза</a> &nbsp;·&nbsp;
+  <a href="https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.3.3">Все файлы релиза</a> &nbsp;·&nbsp;
   <a href="https://t.me/neoteamgenrythefox">Telegram</a> &nbsp;·&nbsp;
   <a href="https://github.com/GenryTheFox0/Project-Gamma/issues/new?template=bug.md">Сообщить об ошибке</a>
 </p>
 
 ## Как начать играть
 
-1. **[Скачайте установщик](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.2.0/Project-Gamma-Beta-2-QuickSetup.exe)** и откройте его.
+1. **[Скачайте установщик](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.3.3/Project-Gamma-Beta-3-Preview-Setup.exe)** и откройте его.
 2. **Перетащите игру в окно.** Подойдёт образ ISO, архив ZIP или папка с файлами игры.
 3. **Выберите язык** и нажмите **«Установить»**. Когда появится кнопка **«Играть»**, нажмите её.
 
-Готовые настройки подойдут для первого запуска. Хотите попробовать 60 кадров/с, включить скин Эггмана или выбрать инструменты для модов? Откройте **«Настроить»** перед установкой.
+Готовые настройки подойдут для первого запуска: 1080p до 60 кадров/с. Хотите включить скин Эггмана или выбрать инструменты для модов? Откройте **«Настроить»** перед установкой.
 
-![Установщик Project GAMMA с выбором игры и языка](media/beta2/quick-ru.png)
+![Установщик Project GAMMA с выбором игры и языка](media/beta3/setup-ru.png)
 
 <details>
-<summary><strong>Уже играли в Beta 1? Как сохранить прогресс</strong></summary>
+<summary><strong>Уже играли в Beta 2? Как сохранить прогресс</strong></summary>
 
-Оставьте Beta 1 на месте. В новом установщике нажмите «Выбрать папку» и укажите `TRG/Base/IncredibleHulk/games/incredible_hulk/game` внутри старой установки. Для Beta 2 выберите отдельную пустую папку. Автообновление из Beta 1 не поддерживается.
+Закройте игру и сделайте резервную копию старой папки `Gamma/Saves`. Установите Beta 3 в новую пустую папку — не поверх Beta 2.
 
-Закройте обе игры. Сделайте резервную копию старой папки `Gamma/Saves` и скопируйте её содержимое в пустую папку `Gamma/Saves` новой установки. Если в новой версии уже есть прогресс, сохраните его отдельно. Настройки и библиотеки оставьте в прежней версии.
+Когда установщик покажет «Всё готово», нажмите **«Перенести сохранение»** и выберите файл `HULK.SAV` из резервной копии. Импорт работает только с пустым профилем — перенесите сохранение до первого запуска. Старая установка останется нетронутой.
 
 </details>
 
@@ -57,6 +57,14 @@
 На огне и дыме квадраты оставались даже в 720p. Теперь исправление работает и в этом режиме. Слева — **до**, справа — **после**.
 
 <p align="center"><img src="media/beta2/720-before-after.png" width="576" alt="Огонь и дым в 720p. До исправления слева, после справа"></p>
+
+### Beta 3 · Свет на заводе
+
+Собственный свет завода был слишком ярким: огонь заливал бетон, а удары Халка теряли зелёный след. Beta 3 возвращает исходный баланс на новом рантайме для Windows — без эмуляторных DLL, только с вашей копией диска.
+
+| Завод в Бразилии | Удары Халка |
+| :---: | :---: |
+| ![Огонь на заводе, видны детали стен](media/beta3/factory.png) | ![Удар оставляет зелёный след](media/beta3/strike.png) |
 
 ## В игре
 
@@ -85,8 +93,8 @@
 <details>
 <summary><strong>Как выбрать качество картинки</strong></summary>
 
+- **1080p · до 60 кадров/с** — режим по умолчанию. Игра восстанавливает изображение из 720p.
 - **1440p · 30 кадров/с** — больше деталей. На мониторе Full HD игра уменьшает кадр до размера экрана.
-- **1080p · 60 кадров/с** — экспериментальный режим. Игра восстанавливает изображение из 720p. В начале боя на заводе на RTX 5060 получили в среднем около 58 кадров/с с отдельными задержками.
 - **720p** — меньше нагрузка на видеокарту. Этот режим можно выбрать в игре.
 
 [Посмотреть замеры](Performance.md)
@@ -108,7 +116,7 @@
 <details>
 <summary><strong>Инструменты для авторов модов</strong></summary>
 
-[Скачать Gamma Studio, Gamma World и SDK отдельно](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.2.0/Gamma-Studio-SDK-Beta-2.zip). Для скриптов и работы с ZIP в Studio понадобятся SDK и Python 3.10 или новее. Для самой игры Python не требуется.
+**Gamma Studio, Gamma World и SDK — опциональные компоненты установщика.** Откройте **«Настроить»** перед установкой, чтобы их добавить. Для скриптов и работы с ZIP в Studio понадобятся SDK и Python 3.10 или новее. Для самой игры Python не требуется.
 
 Инструкции лежат в папке `SDK`. Для уровней со сжатыми данными оставьте опцию DATASETS включённой и активируйте только вариант `_Full`. При конфликте файлов приоритет получает последняя запись в `Mods/enabled.txt`. Чтобы отключить скин без Studio, закройте игру и уберите из этого файла строку `Eggman`.
 
@@ -116,7 +124,7 @@
 
 ## Если что-то пошло не так
 
-Это открытая бета. Проверили вступление и начало первой миссии. Полное прохождение пока не проверено. Озвучка оригинальная, редактура русского текста продолжается.
+Это открытая бета. Проверили вступление и бои на заводе. Полное прохождение пока не проверено. Озвучка оригинальная, редактура русского текста продолжается.
 
 [Сообщить об ошибке](https://github.com/GenryTheFox0/Project-Gamma/issues/new?template=bug.md) можно по-русски или по-английски. Укажите задание, что произошло, видеокарту и режим игры. Журналы лежат в папке `logs`. Перед отправкой уберите из них личные данные.
 
@@ -125,7 +133,7 @@
 
 Игра работает в Windows x64 с DirectX 12. Установщик проверяет 115 файлов издания Xbox 360 USA GameStop. Он принимает ISO, XISO, ZIP с одной игрой, папку или `default.xex`. Исходные файлы остаются на месте.
 
-[ZIP с первоначальным установщиком Beta 2](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.2.0/Project-Gamma-Beta-2-Windows-x64.zip) · [Все файлы и контрольные суммы](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.2.0) · [Архив Beta 1](https://github.com/GenryTheFox0/Project-Gamma/tree/v0.1.2) · [Сборка Beta 1](BUILD.md)
+[ZIP с установщиком Beta 3](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.3.3/Project-Gamma-Beta-3-Preview-Windows-x64.zip) · [Все файлы и контрольные суммы](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.3.3) · [Архив Beta 2](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.2.0) · [Архив Beta 1](https://github.com/GenryTheFox0/Project-Gamma/tree/v0.1.2) · [Сборка Beta 1](BUILD.md)
 
 </details>
 
