@@ -1,7 +1,7 @@
 ---
 name: Report a problem / Сообщить об ошибке
 about: Setup, gameplay, graphics, translation or mods / Установка, игра, графика, перевод или моды
-title: "[Beta 2] "
+title: "[Beta 4] "
 ---
 
 English and Russian are both welcome. Можно писать по-русски.
@@ -14,8 +14,8 @@ Include the installation step, mission or location. Укажите шаг уст
 
 **Which settings were you using? / Какие настройки были выбраны?**
 
-Windows, graphics card, 30 or 60 FPS, language and active mods.
-Версия Windows, видеокарта, 30 или 60 кадров/с, язык и включённые моды.
+Windows, GPU, renderer (DX12 / DX11 / Vulkan), display and 3D resolution, FPS cap, V-Sync, language and active mods. Does it happen again on a second run?
+Версия Windows, видеокарта, рендер (DX12 / DX11 / Vulkan), разрешение экрана и 3D-сцены, лимит кадров, синхронизация, язык и моды. Повторяется ли проблема при следующем запуске?
 
 Remove personal details and local paths from any log excerpts. Please leave out game files, saves and crash dumps.
 Уберите из фрагментов журнала личные данные и пути к папкам. Игровые файлы, сохранения и дампы прикладывать не нужно.

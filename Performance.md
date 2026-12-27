@@ -1,4 +1,46 @@
-# Project GAMMA v0.2.0 — Factory performance
+# Project GAMMA Beta 4 • How the city runs
+
+**For a first playthrough, try DirectX 12, 1080p and a 60 FPS limit.** If the game slows down, reduce the 3D resolution before changing the screen mode. Try DirectX 11 or Vulkan from the launcher and restart the game.
+
+## DirectX 11 • Same route, same save
+
+We replayed the first 45 seconds of a scripted Manhattan route with a warm cache, a 60 FPS limit and a GeForce RTX 5060 at 1920×1080. The comparison uses two development builds. We changed how the PC runtime checks whether a memory page is ready to read.
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| Average FPS | 12.25 | 59.94 |
+| Frame time at the 99th percentile | 206.84 ms | 22.10 ms |
+| Slowest frame | 259.94 ms | 56.64 ms |
+| Frames above 100 ms | 143 | 0 |
+
+In the later run, 99% of frames took at most 22.10 ms to produce. A few slower frames remained. This test covers a specific route and graphics driver. It does not measure a full campaign.
+
+## Vulkan • An FPS cap is a ceiling
+
+In separate 77-second development runs with V-Sync off, warm caches and the same GPU at 1080p, we measured the following.
+
+| Requested limit | Average | 99th percentile frame time | Slowest frame |
+| --- | ---: | ---: | ---: |
+| 120 FPS | 117.42 FPS | 11.35 ms | 32.91 ms |
+| 240 FPS | 142.01 FPS | 11.17 ms | 36.33 ms |
+
+These runs used a different time window from the DX11 comparison. Use them to understand how the cap behaves. Choosing 240 FPS does not make the game run at 240 FPS.
+
+For the release installer we also tested the transfer of a Beta 3 save and a Vulkan launch at 1080p with a 72 FPS cap. The player reached the city and exited normally. Startup completed 207 shader variants and 117 of 118 material combinations. An unfamiliar effect can still cause a short pause.
+
+## Что показывают цифры
+
+Для начала выбери DirectX 12, 1080p и лимит 60 кадров/с. В двух тестовых сборках DX11 на одном маршруте по Манхэттену средняя частота выросла с 12,25 до 59,94 кадра/с. За 45 секунд число кадров дольше 100 мс сократилось со 143 до нуля. Самый медленный кадр всё ещё занял 56,64 мс.
+
+На Vulkan с лимитом 120 получили в среднем 117,42 кадра/с. С лимитом 240 — 142,01. Это отдельные заезды на RTX 5060. Условия и длительность отличаются от проверки DX11. Во время первого запуска и при появлении новых эффектов возможны короткие паузы.
+
+## Repeating a test
+
+Record the build, GPU and driver, renderer, screen and scene resolutions, FPS limit, V-Sync and active mods. Use the same save and route for both runs. Keep first-run shader work separate from a repeat pass. Report the slowest frames as well as the average. Remove personal paths and never attach your save to a public issue.
+
+---
+
+## Archive • Factory performance in v0.2.0
 
 The 60 FPS setting averaged **59.88 FPS** around the first quick-time event (QTE) and **57.80 FPS** in the next 30 seconds. Three stalls lasted 300–319 ms. Physics kept its original time step.
 

@@ -6,39 +6,68 @@
 
 <p align="center">
   An unofficial PC port of the Xbox 360 version of <strong>The Incredible Hulk (2008)</strong>.<br>
-  Play with a mouse and keyboard or a controller. Choose English or Russian text.
+  Native Windows x64 recompilation · DirectX 12 · DirectX 11 · Vulkan
 </p>
 
 <p align="center">
-  <a href="https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.3.3/Project-Gamma-Beta-3-Preview-Setup.exe"><img src="media/beta2/download-en.svg" width="344" alt="Download for Windows"></a><br>
-  <strong>Beta 3</strong> · Windows x64 · Requires your Xbox 360 copy (USA GameStop)
+  <a href="https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.4.7/Project-Gamma-Beta-4-Preview-Setup.exe"><img src="media/beta2/download-en.svg" width="344" alt="Download for Windows"></a><br>
+  <strong>Beta 4 Preview · v0.4.7</strong> · Windows x64 · Requires your Xbox 360 copy (USA GameStop)
 </p>
 
 <p align="center">
   <a href="README.ru.md">Русский</a> &nbsp;·&nbsp;
-  <a href="https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.3.3">Release files</a> &nbsp;·&nbsp;
-  <a href="https://t.me/neoteamgenrythefox">Telegram</a> &nbsp;·&nbsp;
+  <a href="https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.4.7">Release files</a> &nbsp;·&nbsp;
+  <a href="https://t.me/teamgenrythefox">Telegram</a> &nbsp;·&nbsp;
   <a href="https://github.com/GenryTheFox0/Project-Gamma/issues/new?template=bug.md">Report a bug</a>
 </p>
 
+**[All 95 release details](BETA-4.md)** · [Wiki](https://github.com/GenryTheFox0/Project-Gamma/wiki) · [Discord](https://discord.gg/T2Y2PwAuz7) · [Test results](Performance.md)
+
+## Take the camera over Manhattan
+
+Press **F4** at the top of a jump, fly between the buildings, frame a shot and press **F5**. Esc returns you to the jump. The skyline now stays with the city as you turn.
+
+![Photo Mode above the rooftops](media/beta4/photo-mode.png)
+
 ## Start playing
 
-1. **[Download the installer](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.3.3/Project-Gamma-Beta-3-Preview-Setup.exe)** and open it.
-2. **Drop your Xbox 360 game into the window.** An ISO, a ZIP or an extracted game folder works.
-3. **Choose the language** and click **Install**. To keep your progress, click **Import save** before your first launch. Otherwise, click **Play**.
+1. **[Download Setup](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.4.7/Project-Gamma-Beta-4-Preview-Setup.exe)**. Drag in your **installed Beta 3 folder** or your own Xbox 360 **USA GameStop** copy. A game folder, `default.xex`, ISO, XISO or a ZIP with one game works.
+2. Select a **new empty folder**, choose the language and click **Install**. Your old installation stays in place. Setup can reuse unchanged data on the same drive.
+3. **Keeping your progress?** Back up `Gamma\Saves` first. On the last Setup screen, click **Import save** before playing and select the file `Gamma\Saves\HULK.SAV\HULK.SAV` from your old installation. It needs an empty profile.
+4. Click **Play**. For the campaign, start with DirectX 12, 1080p and a 60 FPS cap. The first launch prepares shaders.
 
-The defaults are ready to use: 1080p at up to 60 FPS. To play as Eggman or pick your mod tools, open **Customize** before installing.
+![Game Setup and Beta 3 upgrade](media/beta4/setup-en.png)
 
-![Project GAMMA setup with a drop area for the game and a language selector](media/beta3/setup-en.png)
+The installer includes the port and mod tools. You supply the original game. Once imported, you can play offline without a separate emulator, ReXGlue runtime DLLs or `default.xex`. Keep the original media for future installations.
 
-<details>
-<summary><strong>Coming from Beta 2? Keep your progress</strong></summary>
+## One launcher, six profiles
 
-Close the game and back up your old `Gamma/Saves` folder. Install Beta 3 into a new, empty folder — not on top of Beta 2.
+![Project GAMMA home screen](media/beta4/launcher-en.png)
 
-When setup says **Ready to play**, click **Import save** and choose the file named `HULK.SAV` inside your backup. Only an empty profile accepts an import, so move your progress in before you start playing. Your old installation stays untouched.
+Check your profile, browse 50 achievements, open mods or change your graphics settings. The launcher plays **Fox Drive — Vault** by GenryTheFox. Its volume and pause controls are independent of game audio. Start the game and the music fades away.
 
-</details>
+| What you want to do | Where to go |
+| --- | --- |
+| Try a different renderer | Choose DirectX 12, DirectX 11 or Vulkan in Settings and restart the game. |
+| Match the monitor | Pick any whole FPS limit from 30 to 240. Rates above 60 are experimental. |
+| Ease the load on an older PC | Leave the screen mode alone and try 720p, 540p, 480p or 360p for the 3D scene. |
+| Get a sharper scene | Try 1440p. Display modes go up to 8K on compatible monitors. The internal limit is 1440p. |
+| See farther down the street | In PC Settings → City, try 3000 view distance and 150% block detail, then restart. |
+
+![Launcher settings and monitor controls](media/beta4/launcher-settings-en.png)
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| WASD, mouse and Space | Move, look around and jump |
+| Left and right mouse buttons | Attack and grab |
+| Esc, Enter and Backspace | Pause, confirm and go back |
+| F4 and F5 | Photo Mode and PNG capture |
+| F6 and F10 | Achievements and exit confirmation |
+| Alt+Enter | Windowed or full screen |
+
+In Photo Mode use WASD, Q/E and right-drag to fly. Shift speeds up, Ctrl slows down, H hides the panel and G toggles the grid. Switch between flying and grading with F. Open the Photos folder from the launcher.
 
 ## What changed on screen
 
@@ -76,31 +105,6 @@ Break out of the factory in Brazil, leap across the rooftops of Manhattan and te
 | **The factory in Brazil** | **Mouse prompts** |
 | ![Fire and smoke in the factory](media/factory.png) | ![In-game prompt for a mouse attack](media/controls.png) |
 
-### Controls
-
-| Action | Key or button |
-| --- | --- |
-| Move and look around | WASD and mouse |
-| Attack | Left click |
-| Grab | Right click or E |
-| Jump | Space |
-| Confirm | Enter or Space |
-| Go back | Backspace or right click |
-| Pause | Esc |
-
-Open **Settings → PC Settings** to choose language, resolution and frame rate. Mouse sensitivity changes immediately. Restart the game to apply the other settings.
-
-<details>
-<summary><strong>Which graphics mode should I pick?</strong></summary>
-
-- **1080p · up to 60 FPS** is the default. You can change the frame rate cap independently of resolution.
-- **1440p · 30 FPS** gives you more detail. On a Full HD display the game scales the picture down to fit.
-- **720p** reduces the load on your graphics card. You can select it in the game.
-
-[Beta 2 performance tests](Performance.md)
-
-</details>
-
 ## Mods
 
 Use **Gamma Studio** to switch mods on and off, set their order and check for conflicts. **Gamma World** lets you find a neighborhood on the map and move individual objects. The editor is experimental.
@@ -124,18 +128,9 @@ Guides are included in the `SDK` folder. For packed levels, keep DATASETS on and
 
 ## Need help?
 
-This is a public beta. We've tested the opening and the factory combat. A full playthrough is still unverified. The game keeps its original voices. The Russian text is still being edited.
+This is a Windows preview. A full campaign playthrough and every high-FPS setting still need testing. [Report an issue](https://github.com/GenryTheFox0/Project-Gamma/issues/new?template=bug.md) with the location, graphics card, renderer and FPS cap. Remove personal data from log excerpts. Please leave game files and saves off GitHub.
 
-[Report a problem](https://github.com/GenryTheFox0/Project-Gamma/issues/new?template=bug.md) in English or Russian. Include the mission, what happened, your graphics card and the settings you picked. Session logs are in `Gamma/Direct/logs`. Remove personal details before sharing an excerpt.
-
-<details>
-<summary><strong>Other downloads and compatibility</strong></summary>
-
-The game runs on Windows x64 with DirectX 12. Setup verifies 115 files from the USA GameStop edition for Xbox 360. It accepts ISO, XISO, a ZIP containing one game, a folder or `default.xex`. Your original game files stay in place.
-
-[ZIP with the Beta 3 installer](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.3.3/Project-Gamma-Beta-3-Preview-Windows-x64.zip) · [All files and checksums](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.3.3) · [Beta 2 archive](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.2.0) · [Beta 1 archive](https://github.com/GenryTheFox0/Project-Gamma/tree/v0.1.2) · [Beta 1 build notes](BUILD.md)
-
-</details>
+[ZIP installer](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.4.7/Project-Gamma-Beta-4-Preview-Windows-x64.zip) · [Checksums and release notes](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.4.7) · [Beta 3](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.3.3) · [Earlier builds](https://github.com/GenryTheFox0/Project-Gamma/releases) · [Beta 1 build notes](BUILD.md)
 
 ## Credits
 
