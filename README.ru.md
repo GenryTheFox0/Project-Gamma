@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="media/beta2/cover.png" width="100%" alt="Project GAMMA · The Incredible Hulk (2008) · GenryTheFox">
+  <img src="media/beta4/cover.png" width="100%" alt="Project GAMMA · The Incredible Hulk (2008) · GenryTheFox">
 </p>
 
 <h1 align="center">Project GAMMA</h1>
@@ -22,6 +22,12 @@
 </p>
 
 **[Все 95 пунктов релиза](BETA-4.ru.md)** · [Wiki](https://github.com/GenryTheFox0/Project-Gamma/wiki) · [Discord](https://discord.gg/T2Y2PwAuz7) · [Замеры](Performance.md)
+
+## Почему у игры снова есть версия для ПК?
+
+В 2008 году версия SEGA для Windows была близка к PS2 и Wii. GAMMA переносит на ПК игру с Xbox 360. Посмотри, как свет огня ложится на стены завода и сколько домов видно с крыш Манхэттена. В настройках можно отдельно менять дальность и чёткость картинки.
+
+**[Сравнить PS2, старую игру для ПК и GAMMA](https://github.com/GenryTheFox0/Project-Gamma/wiki/Versions-RU)** · [Помощь с переносом сейва](https://github.com/GenryTheFox0/Project-Gamma/wiki/Setup-RU)
 
 ## Взгляни на Манхэттен с крыши
 

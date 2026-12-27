@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="media/beta2/cover.png" width="100%" alt="Project GAMMA · The Incredible Hulk (2008) · GenryTheFox">
+  <img src="media/beta4/cover.png" width="100%" alt="Project GAMMA · The Incredible Hulk (2008) · GenryTheFox">
 </p>
 
 <h1 align="center">Project GAMMA</h1>
@@ -22,6 +22,12 @@
 </p>
 
 **[All 95 release details](BETA-4.md)** · [Wiki](https://github.com/GenryTheFox0/Project-Gamma/wiki) · [Discord](https://discord.gg/T2Y2PwAuz7) · [Test results](Performance.md)
+
+## Why bring Hulk to PC again?
+
+SEGA’s 2008 Windows release was closer to the PS2 and Wii versions. GAMMA brings the Xbox 360 game to Windows. Look at the firelight on the factory walls and the buildings visible from Manhattan’s rooftops. You can adjust viewing distance separately from image sharpness.
+
+**[Compare PS2, the old Windows release and GAMMA](https://github.com/GenryTheFox0/Project-Gamma/wiki/Versions)** · [Help with save transfer](https://github.com/GenryTheFox0/Project-Gamma/wiki/Setup)
 
 ## Take the camera over Manhattan
 
