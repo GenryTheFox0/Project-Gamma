@@ -128,6 +128,8 @@ Use **Gamma Studio** to switch mods on and off, set their order and check for co
 
 **Gamma Studio, Gamma World and the SDK are optional parts of setup.** Open **Customize** before installing to add them. Scripts and ZIP tools in Studio require the SDK and Python 3.10 or later. You can play the game without Python.
 
+**For mod authors.** [GAMMA Slots](SDK/Slots.md) is an experimental CLI for packaging ARC record changes and checking whether mods can be combined. It requires the installed Beta 4 SDK.
+
 Guides are included in the `SDK` folder. For packed levels, keep DATASETS on and enable only the `_Full` variant. If mods replace the same file, the last entry in `Mods/enabled.txt` wins. To disable the skin without Studio, close the game and remove the `Eggman` line from this file.
 
 </details>
