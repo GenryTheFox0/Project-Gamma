@@ -45,6 +45,8 @@
 
 ## Как начать играть
 
+**Известная проблема.** При внутреннем разрешении ниже 720p эффекты частиц могут исчезать. Рекомендуем выбрать 1280×720 или выше.
+
 1. **[Скачай установщик](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-v1.0.0-Windows-x64-Full-Setup.exe)**. Перетащи в него **папку установленной Beta 3** или свою копию Xbox 360 **USA GameStop**. Подойдут папка игры, `default.xex`, ISO, XISO или ZIP с одной игрой.
 2. Укажи **новую пустую папку**, выбери язык и нажми **«Установить»**. Старая установка останется на месте. На одном диске установщик может использовать общие неизменяемые файлы.
 3. **Хочешь продолжить со своего места?** Заранее сделай копию `Gamma\Saves`. На последнем экране до запуска нажми **«Перенести сохранение»** и выбери файл `Gamma\Saves\HULK.SAV\HULK.SAV` из старой папки. Для переноса нужен пустой профиль.
@@ -153,6 +155,8 @@
 [Обновление с Beta 4 в ZIP](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-v1.0.0-Windows-x64-Update-from-v0.4.7.zip) · [Контрольные суммы и описание](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v1.0.0) · [Beta 3](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.3.3) · [Архив](https://github.com/GenryTheFox0/Project-Gamma/releases) · [Сборка Beta 1](BUILD.md)
 
 ## Команда
+
+Отдельное спасибо [**dcmpbass**](https://github.com/dcmpbass) за сотрудничество в работе над декомпиляцией The Incredible Hulk (2008) для Xbox 360. Восстановленные имена функций, описания и сведения о классах помогли связать адреса в GAMMA с понятными названиями в SDK.
 
 **GenryTheFox** — порт на ПК, графика, управление и инструменты. В основе проекта — [The Incredible Hulk Recompiled](https://github.com/TekRantGaming/incredible-hulk-recompiled) от **TekRantGaming**. В предыдущих версиях использовались [ReXGlue](https://github.com/rexglue/rexglue-sdk) и технологии [Xenia](https://github.com/xenia-project/xenia). Спасибо [AD010](https://github.com/AD010/Hulk-NativePC-Source) за исследования, [lilsy372](https://github.com/lilsy372/The-Incredible-Hulk-Gamma-Reborn) за конфигурацию сборки для версии Europe (PAL), DeathCold за скин, R15_Perry и всем, кто тестирует игру.
 

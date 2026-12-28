@@ -28,7 +28,7 @@ Somebody got a whole evening of playing this game out of it.
 
 Thank you to **TekRantGaming**, **AD010** and everyone who dug into this engine and its tools before us. Thank you to the people behind **Xenia** and **ReXGlue**. We've tried different approaches, disagreed on things and gone down a few dead ends along the way. I know how many hours of work can go into a tiny discovery that the next developer gets to read in two lines.
 
-**dcmpbass**, thank you for the new decompilation package, the recovered names and comments, and the honest list of places where the code still needs another pair of eyes. Seeing a recognisable gameplay action next to a function address makes a world of difference when you're trying to work out where to start.
+[**dcmpbass**](https://github.com/dcmpbass), thank you for the new decompilation package, the recovered names and comments, and the honest list of places where the code still needs another pair of eyes. Seeing a recognisable gameplay action next to a function address makes a world of difference when you're trying to work out where to start.
 
 Thank you to **parthmital**, **lilsy372**, **DeathCold**, **komekit**, and everyone who sent code, tools, mods, screenshots, footage, logs or a detailed account of how to reproduce a problem. Some people found control issues. Someone caught a difference on a particular monitor. Others went back and tested older builds on less powerful hardware. Some of you just wrote to tell me that you could never get this game running as a kid and now you could. You have no idea how good those messages were to read on a rough day.
 

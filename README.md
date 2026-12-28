@@ -45,6 +45,8 @@ Press **F4** at the top of a jump, fly between the buildings, frame a shot and p
 
 ## Start playing
 
+**Known issue:** Particle effects may disappear at internal resolutions below 720p. For the best experience, use 1280×720 or higher.
+
 1. **[Download Setup](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-v1.0.0-Windows-x64-Full-Setup.exe)**. Drag in your **installed Beta 3 folder** or your own Xbox 360 **USA GameStop** copy. A game folder, `default.xex`, ISO, XISO or a ZIP with one game works.
 2. Select a **new empty folder**, choose the language and click **Install**. Your old installation stays in place. Setup can reuse unchanged data on the same drive.
 3. **Keeping your progress?** Back up `Gamma\Saves` first. On the last Setup screen, click **Import save** before playing and select the file `Gamma\Saves\HULK.SAV\HULK.SAV` from your old installation. It needs an empty profile.
@@ -153,6 +155,8 @@ A full campaign playthrough and every high-FPS setting still need testing. [Repo
 [Update ZIP from Beta 4](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-v1.0.0-Windows-x64-Update-from-v0.4.7.zip) · [Checksums and release notes](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v1.0.0) · [Beta 3](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.3.3) · [Earlier builds](https://github.com/GenryTheFox0/Project-Gamma/releases) · [Beta 1 build notes](BUILD.md)
 
 ## Credits
+
+Special thanks to [**dcmpbass**](https://github.com/dcmpbass) for collaborating on the Xbox 360 decompilation of The Incredible Hulk (2008). The recovered function names, descriptions and class information helped us connect GAMMA addresses to readable entries in the SDK.
 
 **GenryTheFox** — PC integration, graphics, controls and mod tools. Based on [The Incredible Hulk Recompiled](https://github.com/TekRantGaming/incredible-hulk-recompiled) by **TekRantGaming**. Earlier releases used [ReXGlue](https://github.com/rexglue/rexglue-sdk) and technology from [Xenia](https://github.com/xenia-project/xenia). Thanks to [AD010](https://github.com/AD010/Hulk-NativePC-Source) for research, [lilsy372](https://github.com/lilsy372/The-Incredible-Hulk-Gamma-Reborn) for the Europe (PAL) build configuration, DeathCold for the skin, R15_Perry and everyone testing the game.
 
