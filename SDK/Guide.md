@@ -1,4 +1,4 @@
-# GAMMA Mod SDK · Community Test 1
+# GAMMA Mod SDK · 1.0
 
 Open the Mods page in Project GAMMA and choose **Create a mod / SDK**. The SDK button beside the search box in Gamma Studio opens the same tools. You can also launch **SDK/Gamma SDK.exe** directly. The Windows build includes Python, NumPy and Pillow. No command line or separate Python setup is required for the editor.
 

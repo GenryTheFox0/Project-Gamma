@@ -1,1 +1,3 @@
 *.patch text eol=lf
+# Keep source archive checksums identical on Windows and Linux.
+Port/** -text

@@ -10,18 +10,22 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.4.7/Project-Gamma-Beta-4-Preview-Setup.exe"><img src="media/beta2/download-en.svg" width="344" alt="Download for Windows"></a><br>
-  <strong>Beta 4 Preview · v0.4.7</strong> · Windows x64 · Requires your Xbox 360 copy (USA GameStop)
+  <a href="https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-v1.0.0-Windows-x64-Full-Setup.exe"><img src="media/beta2/download-en.svg" width="344" alt="Download for Windows"></a><br>
+  <strong>V1.0.0</strong> · Windows x64 · Requires your Xbox 360 copy (USA GameStop)
 </p>
 
 <p align="center">
   <a href="README.ru.md">Русский</a> &nbsp;·&nbsp;
-  <a href="https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.4.7">Release files</a> &nbsp;·&nbsp;
+  <a href="https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v1.0.0">Release files</a> &nbsp;·&nbsp;
   <a href="https://t.me/teamgenrythefox">Telegram</a> &nbsp;·&nbsp;
   <a href="https://github.com/GenryTheFox0/Project-Gamma/issues/new?template=bug.md">Report a bug</a>
 </p>
 
-**[All 95 release details](BETA-4.md)** · [Wiki](https://github.com/GenryTheFox0/Project-Gamma/wiki) · [Discord](https://discord.gg/T2Y2PwAuz7) · [Test results](Performance.md)
+**[What's new in 1.0](V1.md) · [A letter to the players](THANK-YOU.md) · [Port source](Port/README.md) · [SDK](SDK/Guide.md)**
+
+Open **Mods → HD textures** in the launcher to install or disable the optional pack. F8 charges a jump and F9 triggers three attack taps. The developer files and separate decompilation reference are on the [1.0 release page](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v1.0.0).
+
+**[Beta 4 archive · 95 changes](BETA-4.md)** · [Wiki](https://github.com/GenryTheFox0/Project-Gamma/wiki) · [Discord](https://discord.gg/T2Y2PwAuz7) · [Test results](Performance.md)
 
 ## Why bring Hulk to PC again?
 
@@ -37,7 +41,7 @@ Press **F4** at the top of a jump, fly between the buildings, frame a shot and p
 
 ## Start playing
 
-1. **[Download Setup](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.4.7/Project-Gamma-Beta-4-Preview-Setup.exe)**. Drag in your **installed Beta 3 folder** or your own Xbox 360 **USA GameStop** copy. A game folder, `default.xex`, ISO, XISO or a ZIP with one game works.
+1. **[Download Setup](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-v1.0.0-Windows-x64-Full-Setup.exe)**. Drag in your **installed Beta 3 folder** or your own Xbox 360 **USA GameStop** copy. A game folder, `default.xex`, ISO, XISO or a ZIP with one game works.
 2. Select a **new empty folder**, choose the language and click **Install**. Your old installation stays in place. Setup can reuse unchanged data on the same drive.
 3. **Keeping your progress?** Back up `Gamma\Saves` first. On the last Setup screen, click **Import save** before playing and select the file `Gamma\Saves\HULK.SAV\HULK.SAV` from your old installation. It needs an empty profile.
 4. Click **Play**. For the campaign, start with DirectX 12, 1080p and a 60 FPS cap. The first launch prepares shaders.
@@ -71,6 +75,7 @@ Check your profile, browse 50 achievements, open mods or change your graphics se
 | Esc, Enter and Backspace | Pause, confirm and go back |
 | F4 and F5 | Photo Mode and PNG capture |
 | F6 and F10 | Achievements and exit confirmation |
+| F8 and F9 | Charge a jump and trigger a three-tap attack sequence |
 | Alt+Enter | Windowed or full screen |
 
 In Photo Mode use WASD, Q/E and right-drag to fly. Shift speeds up, Ctrl slows down, H hides the panel and G toggles the grid. Switch between flying and grading with F. Open the Photos folder from the launcher.
@@ -138,9 +143,9 @@ Guides are included in the `SDK` folder. For packed levels, keep DATASETS on and
 
 ## Need help?
 
-This is a Windows preview. A full campaign playthrough and every high-FPS setting still need testing. [Report an issue](https://github.com/GenryTheFox0/Project-Gamma/issues/new?template=bug.md) with the location, graphics card, renderer and FPS cap. Remove personal data from log excerpts. Please leave game files and saves off GitHub.
+A full campaign playthrough and every high-FPS setting still need testing. [Report an issue](https://github.com/GenryTheFox0/Project-Gamma/issues/new?template=bug.md) with the location, graphics card, renderer and FPS cap. Remove personal data from log excerpts. Please leave game files and saves off GitHub.
 
-[ZIP installer](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.4.7/Project-Gamma-Beta-4-Preview-Windows-x64.zip) · [Checksums and release notes](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.4.7) · [Beta 3](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.3.3) · [Earlier builds](https://github.com/GenryTheFox0/Project-Gamma/releases) · [Beta 1 build notes](BUILD.md)
+[Update ZIP from Beta 4](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-v1.0.0-Windows-x64-Update-from-v0.4.7.zip) · [Checksums and release notes](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v1.0.0) · [Beta 3](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.3.3) · [Earlier builds](https://github.com/GenryTheFox0/Project-Gamma/releases) · [Beta 1 build notes](BUILD.md)
 
 ## Credits
 

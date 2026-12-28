@@ -10,18 +10,22 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.4.7/Project-Gamma-Beta-4-Preview-Setup.exe"><img src="media/beta2/download-ru.svg" width="344" alt="Скачать для Windows"></a><br>
-  <strong>Beta 4 Preview · v0.4.7</strong> · Windows x64 · Нужна своя копия игры для Xbox 360 (USA GameStop)
+  <a href="https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-v1.0.0-Windows-x64-Full-Setup.exe"><img src="media/beta2/download-ru.svg" width="344" alt="Скачать для Windows"></a><br>
+  <strong>V1.0.0</strong> · Windows x64 · Нужна своя копия игры для Xbox 360 (USA GameStop)
 </p>
 
 <p align="center">
   <a href="README.md">English</a> &nbsp;·&nbsp;
-  <a href="https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.4.7">Все файлы релиза</a> &nbsp;·&nbsp;
+  <a href="https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v1.0.0">Все файлы релиза</a> &nbsp;·&nbsp;
   <a href="https://t.me/teamgenrythefox">Telegram</a> &nbsp;·&nbsp;
   <a href="https://github.com/GenryTheFox0/Project-Gamma/issues/new?template=bug.md">Сообщить об ошибке</a>
 </p>
 
-**[Все 95 пунктов релиза](BETA-4.ru.md)** · [Wiki](https://github.com/GenryTheFox0/Project-Gamma/wiki) · [Discord](https://discord.gg/T2Y2PwAuz7) · [Замеры](Performance.md)
+**[Что изменилось в 1.0](V1.ru.md) · [Моё письмо игрокам](THANK-YOU.ru.md) · [Исходники порта](Port/README.ru.md) · [SDK](SDK/Guide.ru.md)**
+
+В лаунчере открой **Моды → HD-текстуры**, чтобы установить или отключить дополнительный набор. F8 заряжает прыжок, F9 выполняет серию атак. Пакеты для фан-патчей и отдельная декомпиляция доступны [на странице версии 1.0](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v1.0.0).
+
+**[Архив 95 изменений Beta 4](BETA-4.ru.md)** · [Wiki](https://github.com/GenryTheFox0/Project-Gamma/wiki) · [Discord](https://discord.gg/T2Y2PwAuz7) · [Замеры](Performance.md)
 
 ## Почему у игры снова есть версия для ПК?
 
@@ -37,7 +41,7 @@
 
 ## Как начать играть
 
-1. **[Скачай установщик](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.4.7/Project-Gamma-Beta-4-Preview-Setup.exe)**. Перетащи в него **папку установленной Beta 3** или свою копию Xbox 360 **USA GameStop**. Подойдут папка игры, `default.xex`, ISO, XISO или ZIP с одной игрой.
+1. **[Скачай установщик](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-v1.0.0-Windows-x64-Full-Setup.exe)**. Перетащи в него **папку установленной Beta 3** или свою копию Xbox 360 **USA GameStop**. Подойдут папка игры, `default.xex`, ISO, XISO или ZIP с одной игрой.
 2. Укажи **новую пустую папку**, выбери язык и нажми **«Установить»**. Старая установка останется на месте. На одном диске установщик может использовать общие неизменяемые файлы.
 3. **Хочешь продолжить со своего места?** Заранее сделай копию `Gamma\Saves`. На последнем экране до запуска нажми **«Перенести сохранение»** и выбери файл `Gamma\Saves\HULK.SAV\HULK.SAV` из старой папки. Для переноса нужен пустой профиль.
 4. Нажми **«Играть»**. Для прохождения начни с DirectX 12, 1080p и лимита 60 кадров/с. При первом запуске игра готовит шейдеры.
@@ -71,6 +75,7 @@
 | Esc, Enter и Backspace | Пауза, подтверждение и возврат |
 | F4 и F5 | Фоторежим и снимок в PNG |
 | F6 и F10 | Достижения и подтверждение выхода |
+| F8 и F9 | Зарядить прыжок и провести серию атак |
 | Alt+Enter | Окно или полный экран |
 
 Для полёта используй WASD, Q/E и правую кнопку мыши. Shift ускоряет камеру, Ctrl замедляет, H прячет панель, G включает сетку. Клавиша F переключает полёт и обработку кадра. Папка со снимками открывается из лаунчера.
@@ -138,9 +143,9 @@
 
 ## Если что-то пошло не так
 
-Это предварительная версия для Windows. Полное прохождение и все режимы высокой частоты ещё предстоит проверить. [Сообщи об ошибке](https://github.com/GenryTheFox0/Project-Gamma/issues/new?template=bug.md), укажи место, видеокарту, рендер и лимит кадров. Убери личные данные из фрагментов журнала. Не прикладывай игру и сохранения.
+Полное прохождение и все режимы высокой частоты ещё предстоит проверить. [Сообщи об ошибке](https://github.com/GenryTheFox0/Project-Gamma/issues/new?template=bug.md), укажи место, видеокарту, рендер и лимит кадров. Убери личные данные из фрагментов журнала. Не прикладывай игру и сохранения.
 
-[Установщик в ZIP](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v0.4.7/Project-Gamma-Beta-4-Preview-Windows-x64.zip) · [Контрольные суммы и описание](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.4.7) · [Beta 3](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.3.3) · [Архив](https://github.com/GenryTheFox0/Project-Gamma/releases) · [Сборка Beta 1](BUILD.md)
+[Обновление с Beta 4 в ZIP](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-v1.0.0-Windows-x64-Update-from-v0.4.7.zip) · [Контрольные суммы и описание](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v1.0.0) · [Beta 3](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.3.3) · [Архив](https://github.com/GenryTheFox0/Project-Gamma/releases) · [Сборка Beta 1](BUILD.md)
 
 ## Команда
 

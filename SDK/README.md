@@ -2,7 +2,7 @@
 
 [First mod](Guide.md) · [Первый мод](Guide.ru.md) · [GAMMA Slots](Slots.md)
 
-The **Community Test** update for an installed Beta 4 v0.4.7 includes a Windows x64 editor and its runtime. Open **Mods → Create a mod / SDK** in the updated launcher or click **SDK** in Studio. The original Beta 4 download still has the earlier command-line kit.
+The **[GAMMA 1.0 release](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v1.0.0)** includes a standalone Windows editor, Python runtime, Studio, World and a symbol importer. In an installation with the tools enabled, open **Mods → Create a mod / SDK**. The optional [decompilation reference](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/hulk2008-x360-decomp-2026-12-28.zip) is a separate download. [Symbol lookup](../V1.md#looking-up-a-function).
 
 ## Run the editor from source
 

@@ -1,0 +1,99 @@
+using System;
+using System.IO;
+using System.Windows.Forms;
+using System.Drawing;
+using System.Drawing.Imaging;
+partial class Launcher {
+    void ScreenProof(string dir,string name){
+        using(Bitmap b=new Bitmap(W,H,PixelFormat.Format32bppArgb)){
+            using(var ctx=Graphics.FromImage(b))Render(ctx);
+            b.Save(Path.Combine(dir,name+".png"),ImageFormat.Png);
+        }
+    }
+    void Check(bool success,string what){if(!success)throw new InvalidOperationException(what);}
+    void Verify(string dir){
+        string file=Path.Combine(dir,"settings-test.ini");
+        if(File.Exists(file))throw new IOException("Use a fresh preview folder");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(file,"[PC]\r\nUILanguage=1\r\nProfile=2\r\nRussian=1\r\nTargetFPS=71\r\nVideoMode=1\r\n[Controls]\r\nGrab=2\r\n",System.Text.Encoding.ASCII);
+        s=new Choices(file);s.profile=2;RefreshLibrary();
+        Check(s.fps==71,"Read fps");
+        InvokeItem(43);Check(s.fps==72,"Increment");
+        SetCap(Start);Check(s.fps==30,"Minimum");
+        SetCap(End);Check(s.fps==240,"Maximum");
+        for(int i=30;i<=240;i++){SetCap(Knob(i));Check(s.fps==i,"Slider precision");}
+        InvokeItem(40);Check(s.fps==Gamma.Clip(Gamma.desktopRate,30,240),"Display shortcut");
+        InvokeItem(22);s.Save(file);
+        Check(s.Fingerprint()==new Choices(file).Fingerprint(),"Round trip");
+        Check(Gamma.Read(file,"Profile","")=="2"&&File.ReadAllText(file).Contains("Grab=2"),"Preserve profile");
+        baseline=s.Fingerprint();
+        previewTime=38;
+        ScreenProof(dir,"play");
+        InvokeItem(13);ScreenProof(dir,"profiles");
+        InvokeItem(15);ScreenProof(dir,"awards");
+        InvokeItem(14);ScreenProof(dir,"mods");
+        var pack=Environment.GetEnvironmentVariable("GAMMA_VERIFY_HD");
+        if(!String.IsNullOrEmpty(pack)){
+            string root=Path.Combine(dir,"Mods");Directory.CreateDirectory(root);
+            string list=Path.Combine(root,"enabled.txt");
+            string old="# user settings\r\nCityPlugin\r\nCrimson_HD\r\nOther\r\n";
+            File.WriteAllText(list,old,new System.Text.UTF8Encoding(false));
+            InstallHD(root,pack);
+            Check(Directory.GetFiles(root,"*.dds",SearchOption.AllDirectories).Length==386,"HD DDS");
+            mods.Clear();mods.AddRange(File.ReadAllLines(list));
+            hdRoot=root;CheckHD();Check(hdPresent&&hdEnabled,"Install and enable");
+            ScreenProof(dir,"hd-on");
+            SelectHD(root,false);
+            Check(File.ReadAllText(list)==old,"Preserve third-party mod order and comments");
+            mods.Clear();mods.AddRange(File.ReadAllLines(list));
+            CheckHD();Check(hdPresent&&!hdEnabled,"Disable");
+            ScreenProof(dir,"hd-off");
+            SelectHD(root,true);SelectHD(root,true);Check(File.ReadAllLines(list).Length==10,"Idempotent");
+            File.WriteAllText(Path.Combine(dir,"hd-passed.txt"),"Verified HD pack, 386 DDS, 6 groups, on/off/on, user mods retained.");
+            hdRoot=null;RefreshLibrary();
+        }
+        InvokeItem(16);ScreenProof(dir,"settings");
+        for(int j=0;j<6;j++){
+            int old=s.fine[j];
+            InvokeItem(150+j);
+            Check(s.fine[j]==(old+1)%(Choices.high[j]+1),"Fine setting "+j);
+        }
+        s.Save(file);
+        Check(s.Fingerprint()==new Choices(file).Fingerprint(),"Fine controls persist");
+        for(int n=8;n<Gamma.Width.Length;n++){
+            int before=Gamma.Hz[n];Gamma.Hz[n]=60;
+            InvokeItem(30);InvokeItem(101+n);Check(s.screen==n,"Panel selection");
+            s.Save(file);Check(new Choices(file).screen==n,"Panel round trip");
+            Gamma.Hz[n]=before;
+        }
+        s.screen=0;
+        InvokeItem(53);ScreenProof(dir,"support");InvokeItem(9);
+        InvokeItem(30);ScreenProof(dir,"screen");InvokeItem(100);
+        Check(s.screen==-1,"Windowed");
+        InvokeItem(31);InvokeItem(107);Check(s.scene==2,"3D choice");
+        InvokeItem(3);InvokeItem(100);Check(s.lang==0,"Language");
+        s.fps=240;ScreenProof(dir,"settings-en");InvokeItem(12);ScreenProof(dir,"en");
+        for(int i=2;i<5;i++){s.lang=i;ScreenProof(dir,Gamma.Languages[i]);}
+        for(int i=0;i<Gamma.Urls.Length;i++)Check(new Uri(Gamma.Urls[i]).Scheme=="https","Non-HTTPS");
+        File.WriteAllText(Path.Combine(dir,"PASSED.txt"),"211 integer rates, settings round trip, profile and key preservation, 5 languages, 7 URLs.");
+    }
+    [STAThread] public static int Main(string[] args){
+        bool testing=args.Length==2&&args[0]=="--preview";
+        try{
+            Gamma.SetProcessDPIAware();Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+            using(var f=new Launcher(testing)){
+                if(testing){
+                    IntPtr window=f.Handle;
+                    f.Verify(args[1]);
+                    f.InvokeItem(5);
+                    if(!f.IsDisposed)throw new InvalidOperationException("Window not released");
+                }else Application.Run(f);
+            }
+            return 0;
+        }catch(Exception e){
+            if(testing)Console.Error.WriteLine(e);
+            else MessageBox.Show(e.Message,"Project GAMMA",MessageBoxButtons.OK,MessageBoxIcon.Error);
+            return 1;
+        }
+    }
+}
