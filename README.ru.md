@@ -21,6 +21,10 @@
   <a href="https://github.com/GenryTheFox0/Project-Gamma/issues/new?template=bug.md">Сообщить об ошибке</a>
 </p>
 
+**[F7 — превращение в Красного Халка](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-v1.0.0-Crimson-Red-Hulk-F7.zip)** · Дополнительный мод Crimson для Windows 1.0, 98,5 МБ.
+
+**Моды → Gamma Studio → Установить ZIP**. В игре нажми F7, дождись окончания превращения и нажми ещё раз для возврата. [Подробная инструкция](https://github.com/GenryTheFox0/Project-Gamma/wiki/Controls-RU).
+
 **[Что изменилось в 1.0](V1.ru.md) · [Моё письмо игрокам](THANK-YOU.ru.md) · [Исходники порта](Port/README.ru.md) · [SDK](SDK/Guide.ru.md)**
 
 В лаунчере открой **Моды → HD-текстуры**, чтобы установить или отключить дополнительный набор. F8 заряжает прыжок, F9 выполняет серию атак. Пакеты для фан-патчей и отдельная декомпиляция доступны [на странице версии 1.0](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v1.0.0).
@@ -75,6 +79,7 @@
 | Esc, Enter и Backspace | Пауза, подтверждение и возврат |
 | F4 и F5 | Фоторежим и снимок в PNG |
 | F6 и F10 | Достижения и подтверждение выхода |
+| **F7** | [Красный Халк · Crimson](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-v1.0.0-Crimson-Red-Hulk-F7.zip) |
 | F8 и F9 | Зарядить прыжок и провести серию атак |
 | Alt+Enter | Окно или полный экран |
 

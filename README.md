@@ -21,6 +21,10 @@
   <a href="https://github.com/GenryTheFox0/Project-Gamma/issues/new?template=bug.md">Report a bug</a>
 </p>
 
+**[F7 — transform into Red Hulk](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-v1.0.0-Crimson-Red-Hulk-F7.zip)** · Optional Crimson mod for Windows 1.0, 98.5 MB.
+
+**Mods → Gamma Studio → Install ZIP**. Tap F7 in gameplay. Let the transformation finish, then tap it again to return. [Full instructions](https://github.com/GenryTheFox0/Project-Gamma/wiki/Controls).
+
 **[What's new in 1.0](V1.md) · [A letter to the players](THANK-YOU.md) · [Port source](Port/README.md) · [SDK](SDK/Guide.md)**
 
 Open **Mods → HD textures** in the launcher to install or disable the optional pack. F8 charges a jump and F9 triggers three attack taps. The developer files and separate decompilation reference are on the [1.0 release page](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v1.0.0).
@@ -75,6 +79,7 @@ Check your profile, browse 50 achievements, open mods or change your graphics se
 | Esc, Enter and Backspace | Pause, confirm and go back |
 | F4 and F5 | Photo Mode and PNG capture |
 | F6 and F10 | Achievements and exit confirmation |
+| **F7** | [Red Hulk · Crimson](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-v1.0.0-Crimson-Red-Hulk-F7.zip) |
 | F8 and F9 | Charge a jump and trigger a three-tap attack sequence |
 | Alt+Enter | Windowed or full screen |
 
