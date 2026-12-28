@@ -126,6 +126,8 @@ Use **Gamma Studio** to switch mods on and off, set their order and check for co
 <details>
 <summary><strong>Tools for mod creators</strong></summary>
 
+**[Mod SDK guide](SDK/Guide.md)** · [Русская инструкция](SDK/Guide.ru.md) · [SDK source](SDK)
+
 **Gamma Studio, Gamma World and the SDK are optional parts of setup.** Open **Customize** before installing to add them. Scripts and ZIP tools in Studio require the SDK and Python 3.10 or later. You can play the game without Python.
 
 **For mod authors.** [GAMMA Slots](SDK/Slots.md) is an experimental CLI for packaging ARC record changes and checking whether mods can be combined. It requires the installed Beta 4 SDK.

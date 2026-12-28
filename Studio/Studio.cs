@@ -172,7 +172,8 @@ sealed class Studio:Form{
             if(i==cat||hover==40+i)Box(x,82,w,37,i==cat?C(0x273A32):lift,8);
             T(cats[i],x,100,w,16,i==cat?lime:ink,true,true);x+=w+5;
         }
-        Button(74, Language.English ? "Русский" : "English", 703,82,119,37);
+        Button(75,"SDK",638,82,65,37,true,File.Exists(Path.Combine(Library.Root,@"SDK\Gamma SDK.exe")));
+        Button(74, Language.English ? "Русский" : "English", 710,82,112,37);
         Box(842,82,314,37,lift,8);Zone(9,842,82,314,37);
         using(var p=new Pen(muted,1.8f))g.DrawEllipse(p,858,93,12,12);
         Line(869,104,874,109,muted,2);
@@ -277,6 +278,9 @@ sealed class Studio:Form{
         string sdk=Path.Combine(Library.Root,"SDK"), script=Path.Combine(sdk,"gamma_mod.py");
         string py=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"py.exe");
         string args="-3 ";
+        string runner=Path.Combine(sdk,"Gamma SDK.exe");
+        bool bundled=File.Exists(runner);
+        if(bundled){py=runner;args="--cli ";}
         if(!File.Exists(py)){
             var dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Python");
             if(Directory.Exists(dir))py=Directory.EnumerateDirectories(dir,"Python3*").OrderByDescending(x=>x.Length)
@@ -288,7 +292,7 @@ sealed class Studio:Form{
             busy=true;Message(Language.Pick("Выполняется проверка файлов…","Checking files…"));
             try{
                 var result=await Task.Run(()=>{
-                    var info=new ProcessStartInfo(py,args+"-I -B -X utf8 "+Q(script)+" "+cmd){
+                    var info=new ProcessStartInfo(py,args+(bundled?"":"-I -B -X utf8 "+Q(script)+" ")+cmd){
                         WorkingDirectory=sdk,UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true,StandardErrorEncoding=Encoding.UTF8};
                     using(var proc=Process.Start(info)){
                         string error=proc.StandardError.ReadToEnd();proc.WaitForExit();
@@ -304,6 +308,11 @@ sealed class Studio:Form{
         if(busy)return;ActiveControl=null;
         try{
             var m=selected;
+            if(id==75 || (id==13 && File.Exists(Path.Combine(Library.Root,@"SDK\Gamma SDK.exe")))){
+                var program=Path.Combine(Library.Root,@"SDK\Gamma SDK.exe");
+                Process.Start(new ProcessStartInfo(program,Language.English?"--en":"--ru"){UseShellExecute=false,WorkingDirectory=Library.Root});
+                return;
+            }
             if(id==74){
                 Language.English=!Language.English;
                 RefreshMods(m==null?null:m.Id);
@@ -336,7 +345,8 @@ sealed class Studio:Form{
                 if(d.ShowDialog(this)==DialogResult.OK)await RunSDK("init "+Q(d.FileName));
             }
             if(id==14){
-                var path=Path.Combine(Library.Root,"SDK",Language.English?"README.md":"README.ru.md");
+                var path=Path.Combine(Library.Root,"SDK",Language.English?"Guide.md":"Guide.ru.md");
+                if(!File.Exists(path))path=Path.Combine(Library.Root,"SDK",Language.English?"README.md":"README.ru.md");
                 if(!File.Exists(path))throw new IOException(Language.Pick("В папке SDK нет README.ru.md.","README.md was not found in the SDK folder."));
                 Process.Start(Path.Combine(Environment.SystemDirectory,"notepad.exe"),Q(path));
             }
