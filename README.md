@@ -142,6 +142,6 @@ This is a Windows preview. A full campaign playthrough and every high-FPS settin
 
 ## Credits
 
-**GenryTheFox** — PC integration, graphics, controls and mod tools. Based on [The Incredible Hulk Recompiled](https://github.com/TekRantGaming/incredible-hulk-recompiled) by **TekRantGaming**. Earlier releases used [ReXGlue](https://github.com/rexglue/rexglue-sdk) and technology from [Xenia](https://github.com/xenia-project/xenia). Thanks to [AD010](https://github.com/AD010/Hulk-NativePC-Source) for research, DeathCold for the skin, R15_Perry and everyone testing the game.
+**GenryTheFox** — PC integration, graphics, controls and mod tools. Based on [The Incredible Hulk Recompiled](https://github.com/TekRantGaming/incredible-hulk-recompiled) by **TekRantGaming**. Earlier releases used [ReXGlue](https://github.com/rexglue/rexglue-sdk) and technology from [Xenia](https://github.com/xenia-project/xenia). Thanks to [AD010](https://github.com/AD010/Hulk-NativePC-Source) for research, [lilsy372](https://github.com/lilsy372/The-Incredible-Hulk-Gamma-Reborn) for the Europe (PAL) build configuration, DeathCold for the skin, R15_Perry and everyone testing the game.
 
 Edge of Reality developed the original game and SEGA published it. Project GAMMA is an independent fan project. [Third-party notices](licenses/).

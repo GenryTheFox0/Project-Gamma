@@ -83,7 +83,7 @@ sealed class GammaSetup:Form {
                 string path=Path.Combine(d.RootDirectory.FullName,"Games","Project Gamma");
                 if(Disc.Installed(path))return path;
             }
-            if(new DriveInfo(Path.GetPathRoot(local)).AvailableFreeSpace<5L*1024*1024*1024&&fixedDrives.Length>0)
+            if(new DriveInfo(Path.GetPathRoot(local)).AvailableFreeSpace<VersionInfo.DiskGB*1024L*1024*1024&&fixedDrives.Length>0)
                 return Path.Combine(fixedDrives[0].RootDirectory.FullName,"Games","Project Gamma");
         }catch(IOException){}catch(UnauthorizedAccessException){}
         return local;
@@ -229,7 +229,7 @@ sealed class GammaSetup:Form {
             Box(update?643:470,135,update?150:115,3,green);
             if(!update){
                 Info(T("Выбери свою копию игры для Xbox 360.","Choose your copy of the Xbox 360 game."),470,159,563,47,18,white);
-                TextAt(T("Версия USA GameStop   /   Проверка файлов по SHA-256","USA GameStop edition   /   SHA-256 file verification"),470,194,15,dim);
+                TextAt(T("Версия "+VersionInfo.Edition+"   /   Проверка файлов по SHA-256",VersionInfo.Edition+" edition   /   SHA-256 file verification"),470,194,15,dim);
                 TextAt(T("ИСТОЧНИК","SOURCE"),470,235,14,green,true);
                 Box(470,260,562,48,panel);
                 Line(470,307,1032,307,source.Focused?green:dim);
@@ -267,7 +267,7 @@ sealed class GammaSetup:Form {
             Button(11,470,445,231,44,T("Открыть папку","Open folder"));
         }
         if(error!="")Info(error,470,493,563,65,15,Color.FromArgb(255,169,114));
-        else if(!busy&&!done)Info(update?T("Закрой игру и лаунчер перед обновлением.","Close the game and launcher before updating."):T("Нужно 5 ГБ. Для ZIP с образом диска — до 15 ГБ.","Allow 5 GB of space, or up to 15 GB for an ISO inside a ZIP."),470,509,565,48,15,dim);
+        else if(!busy&&!done)Info(update?T("Закрой игру и лаунчер перед обновлением.","Close the game and launcher before updating."):T("Нужно "+VersionInfo.DiskGB+" ГБ. Для ZIP с образом диска — до 15 ГБ.","Allow "+VersionInfo.DiskGB+" GB of space, or up to 15 GB for an ISO inside a ZIP."),470,509,565,48,15,dim);
         Line(470,555,1034,555,Color.FromArgb(55,70,70));
         if(!busy)Button(10,741,573,291,54,done?T("Открыть лаунчер","Open launcher"):update?T("Обновить","Update"):T("Установить","Install"),true);
         Button(2,470,573,142,54,done?T("Закрыть","Close"):T("Отмена","Cancel"));

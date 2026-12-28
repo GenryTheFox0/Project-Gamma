@@ -142,6 +142,6 @@
 
 ## Команда
 
-**GenryTheFox** — порт на ПК, графика, управление и инструменты. В основе проекта — [The Incredible Hulk Recompiled](https://github.com/TekRantGaming/incredible-hulk-recompiled) от **TekRantGaming**. В предыдущих версиях использовались [ReXGlue](https://github.com/rexglue/rexglue-sdk) и технологии [Xenia](https://github.com/xenia-project/xenia). Спасибо [AD010](https://github.com/AD010/Hulk-NativePC-Source) за исследования, DeathCold за скин, R15_Perry и всем, кто тестирует игру.
+**GenryTheFox** — порт на ПК, графика, управление и инструменты. В основе проекта — [The Incredible Hulk Recompiled](https://github.com/TekRantGaming/incredible-hulk-recompiled) от **TekRantGaming**. В предыдущих версиях использовались [ReXGlue](https://github.com/rexglue/rexglue-sdk) и технологии [Xenia](https://github.com/xenia-project/xenia). Спасибо [AD010](https://github.com/AD010/Hulk-NativePC-Source) за исследования, [lilsy372](https://github.com/lilsy372/The-Incredible-Hulk-Gamma-Reborn) за конфигурацию сборки для версии Europe (PAL), DeathCold за скин, R15_Perry и всем, кто тестирует игру.
 
 Оригинальную игру разработала Edge of Reality и выпустила SEGA. Project GAMMA — независимый фанатский проект. [Лицензии](licenses/).
