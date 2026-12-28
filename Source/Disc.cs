@@ -47,7 +47,7 @@ internal sealed class Disc {
                 Normalize(item.Name);catalog.Add(item);total+=item.Bytes;
             }
         }
-        if(catalog.Count!=115||catalog[0].Name!="default.xex")throw new InvalidDataException("Disc.manifest");
+        if(catalog.Count!=VersionInfo.DiscFiles||catalog[0].Name!="default.xex")throw new InvalidDataException("Disc.manifest");
     }
     string T(string ru,string eng){return en?eng:ru;}
     string Normalize(string s){
@@ -89,7 +89,7 @@ internal sealed class Disc {
         foreach(var item in catalog){
             Part part;
             if(!parts.TryGetValue(prefix+item.Name,out part)||part.Size!=item.Bytes)
-                throw new InvalidDataException(T("Отсутствует или отличается файл USA GameStop — ","Missing or different USA GameStop file — ")+item.Name);
+                throw new InvalidDataException(T("Отсутствует или отличается файл "+VersionInfo.Edition+" — ","Missing or different "+VersionInfo.Edition+" file — ")+item.Name);
         }
         // Verify the exact XEX before importing assets. Stream everything in disc order.
         foreach(var item in catalog.OrderBy(i=>i.Name=="default.xex"?-1L:parts[prefix+i.Name].Offset)){
@@ -113,7 +113,7 @@ internal sealed class Disc {
                     if(!part.Shared&&input.ReadByte()!=-1)throw new InvalidDataException(item.Name);
                     sha.TransformFinalBlock(block,0,0);
                     if(BitConverter.ToString(sha.Hash).Replace("-","")!=item.Hash)
-                        throw new InvalidDataException(T("Не совпадает SHA-256. Нужна проверенная версия USA GameStop. Файл — ","SHA-256 mismatch. Use the USA GameStop release. File — ")+item.Name);
+                        throw new InvalidDataException(T("Не совпадает SHA-256. Нужна проверенная версия "+VersionInfo.Edition+". Файл — ","SHA-256 mismatch. Use the "+VersionInfo.Edition+" release. File — ")+item.Name);
                 }
             }finally{if(!part.Shared)input.Dispose();}
         }
@@ -244,7 +244,7 @@ internal sealed class Disc {
         else throw new InvalidDataException(T("Поддерживаются ISO, XISO, ZIP и папка с игрой.","Supported inputs are ISO, XISO, ZIP and extracted game folders."));
     }
     public void Run(string source){
-        Show(0,"Ищем файлы Xbox 360","Locating Xbox 360 files","USA  /  GameStop");
+        Show(0,"Ищем файлы Xbox 360","Locating Xbox 360 files",VersionInfo.Edition);
         CheckSpace(stage,total+268435456);
         ReadSource(Path.GetFullPath(source));
         InstallApp(game,false);

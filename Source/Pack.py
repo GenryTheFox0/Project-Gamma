@@ -12,7 +12,7 @@ for f in files:
     if f in files[:3]:
         # Only the diagnostic __FILE__ prefix in our unsigned build. Keep string lengths and
         # terminators unchanged. Disallow private paths anywhere else.
-        pattern=rb'[a-zA-Z]:[\\/][^ \r\n\0"]{0,120}?[\\/]TRG[\\/]Dev[\\/]'
+        pattern=rb'[a-zA-Z]:[\\/][^\r\n\0"]{0,120}?[\\/]TRG[\\/]Dev[\\/]'
         def mapped(m):
             name=b'Gamma/'
             return name+(b'build'*(len(m[0])//5+2))[:len(m[0])-len(name)-1]+b'/'
