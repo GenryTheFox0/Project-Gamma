@@ -31,9 +31,34 @@ The native code is compiled from one `default.xex`, so each setup build accepts 
 3. Place `default.xex` from your Europe disc in `TRG/Dev/game` and build with `tools\build_game.bat media2`. If the first build only generates code, run it again to compile that code.
 4. Package it with `.\Build-release.ps1 -Dev ..\TRG\Dev -Runtime ..\Runtime -Edition Europe`. The result is `Release/Project-Gamma-Europe-Setup.exe`.
 
-Tested on a GTX 1650 with a Europe ISO: import, intro videos, menus, saving and the start of the first mission. On that card the 720p scene held 30 FPS and the default Quad HD scene ran at 12 to 15 FPS. Later missions are untested. The log reports a missing `_a35_21.bin`, which the Europe disc does not contain. The updater looks for a Europe asset, so it does not offer the USA setup to a Europe installation.
+Tested on a GTX 1650 with a Europe ISO: import, intro videos, menus, saving and the start of the first mission. On that card the 720p and Full HD scenes hold about 30 FPS. Later missions are untested. The log reports a missing `_a35_21.bin`, which the Europe disc does not contain. The updater looks for a Europe asset, so it does not offer the USA setup to a Europe installation.
 
 To describe another disc, run `python scripts/make_disc_manifest.py <image.iso> <output.manifest>`. A new manifest also needs native code compiled from that disc's executable.
+
+## Display options in the source build
+
+These options are on the Graphics page of the launcher built from this repository. The published Beta 4 has its own settings.
+
+| Option | What it does |
+| --- | --- |
+| Full HD scene | Draws the scene at 1920 × 1080, so a 1080p screen shows it without scaling. Default on screens up to 1080p. |
+| Quad HD and Ultra HD scene | On a smaller screen the picture is scaled down, which also smooths edges (supersampling). |
+| Anti-aliasing | FXAA in two strengths. |
+| CAS and FSR 1 | CAS sharpens. FSR 1 upscales and sharpens a scene that is smaller than the screen. |
+| Draw distance | Multiplies the object detail distances and the camera's far limit by up to 3. |
+| Skip to the title screen | Skips the legal notice, the four logo videos and the autosave notice. The game's own loading text remains. |
+| Pre-compile shaders | Compiles every shader and draw state found in the game files before the title screen, with a progress window. On by default. The first start took 27 seconds on the test PC, later starts under a second. |
+| Mods | Applies the files in `Gamma/Mods`. |
+
+Draw distance and mods never change the imported game files. The launcher writes small patches to `Gamma/Cache`, and the runtime applies them while the game reads its archives.
+
+The runtime reads these environment variables, which the launcher sets: `GAMMA_NATIVE_1080=1` (needs `--resolution_scale=2`), `GAMMA_SKIP_INTRO=1`, `GAMMA_PRECOMPILE` (the folder that holds `default.xex`), `GAMMA_PRECOMPILE_TEXT` (the label of the progress window) and `GAMMA_OVERLAY` (folders separated by semicolons, the last one wins).
+
+Pre-compiling removes the pauses for new shaders. Textures, sounds and levels still load from the disk, because the game data is larger than the memory the game uses.
+
+Frame generation is not included. FSR 3 needs motion vectors, which this game does not produce, and the SDK's FidelityFX fork has its frame generation provider disabled. This build runs the game at 30 FPS.
+
+Tested with a Europe disc on a GTX 1650 at 1080p: title scene, menus and the first fights at 27 to 30 FPS with 3× draw distance. The open city and later missions are untested.
 
 ## Updating
 
@@ -47,10 +72,12 @@ Maintainers use `-Sign` in the Windows profile that owns the matching private si
 
 Disc verification is exact. The installer does not convert other game revisions. The SDK still handles PM4, interrupts, depth and incompatible resolves. Some effects use lower-resolution stages. The in-game text is not translated by this installer. The initial QA coverage is the opening sequence and first factory area.
 
-### Credits for the Europe edition
+### Credits for the Europe edition, display options
 
 - [Gamma Reborn](https://github.com/lilsy372/The-Incredible-Hulk-Gamma-Reborn) by lilsy372 (MIT): the Media 2 build preset, manifest and branch target list for the Europe executable.
 - [The Incredible Hulk Recompiled](https://github.com/TekRantGaming/incredible-hulk-recompiled) by TekRantGaming (MIT): the project Gamma Reborn is forked from, and `tools/find_missing_funcs.py`, which made `patches/indirect_funcs_media2.toml`.
+- [AD010](https://github.com/AD010/Hulk-NativePC-Source) (MIT): the archive, texture, model and sound format research behind the draw distance option.
+- [AMD FidelityFX](https://gpuopen.com/fidelityfx-super-resolution/) FSR 1 and CAS (MIT), through the shaders included in the ReXGlue SDK.
 - [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk) 0.10.0 and the [Xenia](https://github.com/xenia-project/xenia) technology it uses: code generation and runtime.
 
 Licence texts are in [licenses](licenses/).

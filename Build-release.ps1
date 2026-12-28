@@ -19,7 +19,7 @@ Copy-Item -LiteralPath 'media/gamma.png','media/factory.png','media/alley.png','
 python Source/ReleaseHost.py $Dev $Edition
 if($LASTEXITCODE){exit $LASTEXITCODE}
 $fx=Split-Path -Parent $csc
-& $csc /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ $define /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll "/r:$fx\WPF\PresentationCore.dll" "/r:$fx\WPF\WindowsBase.dll" /r:System.Core.dll '/win32icon:Work\Package\Gamma\Assets\Gamma.ico' '/out:Work\Package\Project GAMMA.exe' '/resource:Source\PublicKey.xml,PublicKey.xml' Source\Gamma.cs Source\Console.cs Source\GammaMixer.cs Source\Updates.cs Source\Version.cs
+& $csc /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ $define /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll "/r:$fx\WPF\PresentationCore.dll" "/r:$fx\WPF\WindowsBase.dll" /r:System.Core.dll '/win32icon:Work\Package\Gamma\Assets\Gamma.ico' '/out:Work\Package\Project GAMMA.exe' '/resource:Source\PublicKey.xml,PublicKey.xml' Source\Gamma.cs Source\DrawDistance.cs Source\Console.cs Source\GammaMixer.cs Source\Updates.cs Source\Version.cs
 if($LASTEXITCODE){exit $LASTEXITCODE}
 Copy-Item -LiteralPath 'Source/Player.txt' -Destination "$pack\README.txt"
 [IO.File]::WriteAllText("$pack\Gamma.version","0.1.2",[Text.Encoding]::ASCII)

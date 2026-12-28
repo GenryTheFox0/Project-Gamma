@@ -34,8 +34,8 @@ sealed partial class Gamma : Form {
     static readonly string data=P(@"TRG\Base\IncredibleHulk\games\incredible_hulk\game");
     readonly Dictionary<string,int> cfg=new Dictionary<string,int>();
     void LoadPref(){
-      var keys="Russian Keyboard PreferKeyboard Fullscreen Vsync AA Aniso Sensitivity Mouse Music Sounds Live Sparks MusicVol SfxVol Threads Hints Width Minimize FX4K SceneScale DirectColor IntegratedGPU".Split(' ');
-      int[] defaults={1,1,0,0,1,0,3,150,1,1,1,1,1,30,35,3,1,1920,1,1,2,1,0};
+      var keys="Russian Keyboard PreferKeyboard Fullscreen Vsync AA Aniso Sensitivity Mouse Music Sounds Live Sparks MusicVol SfxVol Threads Hints Width Minimize FX4K SceneScale DirectColor IntegratedGPU Scaler Distance SkipIntro Mods Precompile".Split(' ');
+      int[] defaults={1,1,0,0,1,0,3,150,1,1,1,1,1,30,35,3,1,1920,1,1,Screen.PrimaryScreen.Bounds.Height<=1080?4:2,1,0,0,100,0,1,1};
       for(int i=0;i<keys.Length;i++)cfg[keys[i]]=(int)GetPrivateProfileInt("PC",keys[i],defaults[i],ini);
     }
     void Put(string key,int value){cfg[key]=value;WritePrivateProfileString("PC",key,value.ToString(),ini);}
@@ -140,7 +140,11 @@ sealed partial class Gamma : Form {
           try{if(p.MainModule.FileName.Equals(titleExe,StringComparison.OrdinalIgnoreCase))return p.MainWindowHandle==IntPtr.Zero?new IntPtr(-1):p.MainWindowHandle;}catch{}
         }return IntPtr.Zero;
     }
-    int SceneScale(){return Math.Max(1,Math.Min(3,cfg["SceneScale"]));}
+    // 1 to 3 are multiples of 720p. 4 is native 1080p, which uses the storage of 1440p and draws three quarters of it.
+    int SceneMode(){return Math.Max(1,Math.Min(4,cfg["SceneScale"]));}
+    int SceneScale(){return SceneMode()==4?2:SceneMode();}
+    int SceneHeight(){return SceneMode()==4?1080:SceneMode()*720;}
+    int Distance(){return Math.Max(100,Math.Min(300,cfg["Distance"]));}
     int DisplayWidth(){
       if(cfg["Fullscreen"]==0)return cfg["Width"];
       var screen=Screen.PrimaryScreen.Bounds;
@@ -152,7 +156,7 @@ sealed partial class Gamma : Form {
       return "\"--game_data_root="+data+"\" \"--user_data_root="+P(@"Gamma\Saves")+"\" \"--log_file="+P(@"logs\gamma.log")+"\""+
       " --resolution=1080p --d3d12_adapter=-1 --window_width="+w+" --window_height="+(w*9/16)+" --fullscreen="+B("Fullscreen")+
       " --vsync="+B("Vsync")+" --store_shaders=true --resolution_scale="+scene+" --draw_resolution_scale_x="+scene+" --draw_resolution_scale_y="+scene+" --d3d12_pipeline_creation_threads="+cfg["Threads"]+
-      " --swap_post_effect="+aa+" --anisotropic_override="+cfg["Aniso"]+" --mnk_mode="+B("Keyboard")+" --mnk_mouse="+B("Mouse")+
+      " --swap_post_effect="+aa+" --present_effect="+(cfg["Scaler"]==1?"cas":cfg["Scaler"]==2?"fsr":"bilinear")+" --anisotropic_override="+cfg["Aniso"]+" --mnk_mode="+B("Keyboard")+" --mnk_mouse="+B("Mouse")+
       " --mnk_sensitivity="+(cfg["Sensitivity"]*.01).ToString("0.00",System.Globalization.CultureInfo.InvariantCulture)+
       " --keybind_start=Escape --keybind_back=Tab --keybind_a=Space,Return --keybind_b=RMB,E,Backspace --keybind_x=LMB --keybind_y=Q --keybind_left_trigger=C --keybind_right_trigger=R --keybind_left_shoulder=1 --keybind_right_shoulder=3 --keybind_lstick_press=F --keybind_rstick_press=K,MMB --keybind_rstick_up=I --keybind_rstick_down=M --keybind_rstick_left=J --keybind_rstick_right=L --keybind_dpad_up=Up --keybind_dpad_down=Down --keybind_dpad_left=Left --keybind_dpad_right=Right";
     }
@@ -191,11 +195,25 @@ sealed partial class Gamma : Form {
         s.EnvironmentVariables["GAMMA_PROFILE"]=ini;
         s.EnvironmentVariables["GAMMA_GPU"]=cfg["IntegratedGPU"]==1?"integrated":"discrete";
         s.EnvironmentVariables["GAMMA_FX_MODE"]=cfg["FX4K"]==1?"2160":"1080";
-        foreach(string opt in new[]{"GAMMA_CAPTURE_LAB","GAMMA_NATIVE_COLOR","GAMMA_COMPAT","HULK_GPU_TRACE","GAMMA_OPEN_SETTINGS","HULK_TEST_BACKGROUND"})
+        foreach(string opt in new[]{"GAMMA_CAPTURE_LAB","GAMMA_NATIVE_COLOR","GAMMA_COMPAT","HULK_GPU_TRACE","GAMMA_OPEN_SETTINGS","HULK_TEST_BACKGROUND","GAMMA_NATIVE_1080","GAMMA_SKIP_INTRO","GAMMA_OVERLAY","GAMMA_PRECOMPILE","GAMMA_PRECOMPILE_TEXT"})
           s.EnvironmentVariables.Remove(opt);
+        if(SceneMode()==4)s.EnvironmentVariables["GAMMA_NATIVE_1080"]="1";
+        if(cfg["SkipIntro"]!=0)s.EnvironmentVariables["GAMMA_SKIP_INTRO"]="1";
+        if(cfg["Precompile"]!=0){
+          s.EnvironmentVariables["GAMMA_PRECOMPILE"]=data;
+          s.EnvironmentVariables["GAMMA_PRECOMPILE_TEXT"]=T("Компиляция шейдеров","Compiling shaders");
+        }
+        // Later folders win, so mods come last.
+        var overlays=new List<string>();
+        if(Distance()>100){
+          string folder=P(@"Gamma\Cache\Distance-"+Distance());
+          DrawDistance.Prepare(Path.Combine(data,@"data\xenon"),folder,Distance());overlays.Add(folder);
+        }
+        if(cfg["Mods"]!=0&&Directory.Exists(P(@"Gamma\Mods")))overlays.Add(P(@"Gamma\Mods"));
+        if(overlays.Count>0)s.EnvironmentVariables["GAMMA_OVERLAY"]=String.Join(";",overlays);
         if(SceneScale()>1 && cfg["DirectColor"]!=0)s.EnvironmentVariables["GAMMA_NATIVE_COLOR"]="1";
         Sfx(launch);muted=true;Mix();
-        console.Start(s,"D3D12  "+(SceneScale()*720)+"p -> "+(DisplayWidth()*9/16)+"p  FX "+(cfg["FX4K"]==1?"2160":"1080")+"p  Direct "+(s.EnvironmentVariables.ContainsKey("GAMMA_NATIVE_COLOR")?"on":"off"));game=new IntPtr(-1);notice="";scroll=0;errorsOnly=false;
+        console.Start(s,"D3D12  "+SceneHeight()+"p -> "+(DisplayWidth()*9/16)+"p  FX "+(cfg["FX4K"]==1?"2160":"1080")+"p  Direct "+(s.EnvironmentVariables.ContainsKey("GAMMA_NATIVE_COLOR")?"on":"off"));game=new IntPtr(-1);notice="";scroll=0;errorsOnly=false;
       }else if(game!=new IntPtr(-1)){if(IsIconic(game))ShowWindowAsync(game,9);SetForegroundWindow(game);}
       returnWhenClosed=true;
       if(cfg["Minimize"]!=0&&tab!=5)WindowState=FormWindowState.Minimized;
@@ -229,6 +247,12 @@ sealed partial class Gamma : Form {
         else if(id==22){Put("Keyboard",0);Put("PreferKeyboard",0);}
         else if(id==23){Put("Keyboard",1);Put("PreferKeyboard",0);}
         else if(id>=24&&id<=26)Put("SceneScale",id-23);
+        else if(id==29)Put("SceneScale",4);
+        else if(id==30)Toggle("SkipIntro");
+        else if(id==31)Toggle("Mods");
+        else if(id==32)Toggle("Precompile");
+        else if(id>=90&&id<=92)Put("Scaler",id-90);
+        else if(id>=94&&id<=97)Put("Distance",new int[]{100,150,200,300}[id-94]);
         else if(id==33)Toggle("Fullscreen");
         else if(id==34)Toggle("Vsync");
         else if(id==55)Toggle("FX4K");
@@ -277,7 +301,7 @@ sealed partial class Gamma : Form {
       Label(name,x,y,15,on?green:light,0,w,38);
     }
     void Switch(int id,int x,int y,int w,string name,string cfgName){
-      bool h=Hot(id,x,y,w,45),on=cfg[cfgName]!=0;
+      bool h=Hot(id,x,y+6,w,32),on=cfg[cfgName]!=0;
       Label(name,x,y+12,16,h?green:light);
       int a=x+w-54,b=y+10;
       using(var pen=new Pen(on?C(0x779c27):C(0x40525c),24){StartCap=LineCap.Round,EndCap=LineCap.Round})g.DrawLine(pen,a+12,b+12,a+38,b+12);
@@ -422,34 +446,44 @@ sealed partial class Gamma : Form {
     void Section(string title,int x,int y){Label(title,x,y,18,green,2);}
     void GraphicsPage(){
       Head(T("Графика","Graphics"),T("Выбери видеокарту и разрешение сцены. Изменения вступят в силу при следующем запуске.","Choose your GPU and rendering resolution. Changes take effect next launch."));
-      string[] presets={T("Апскейл Gamma","Gamma upscale"),"Quad HD","Ultra HD"};
-      string[] detail={T("1280 × 720  •  Быстрый режим","1280 × 720  •  Performance"),T("2560 × 1440  •  Рекомендуем","2560 × 1440  •  Recommended"),T("3840 × 2160  •  Высокая нагрузка","3840 × 2160  •  High GPU load")};
-      for(int i=0;i<3;i++){
-        int x=48+399*i;bool hot=Hot(24+i,x,189,385,89);
-        bool sel=SceneScale()==i+1;
-        Panel(x,189,385,89,sel,0,hot);Label(presets[i],x+25,201,23,sel?green:light,2);Label(detail[i],x+25,238,16,light);
+      string[] presets={T("Апскейл Gamma","Gamma upscale"),"Full HD","Quad HD","Ultra HD"};
+      string[] detail={T("1280 × 720  •  Быстрый режим","1280 × 720  •  Performance"),T("1920 × 1080  •  Без масштаба","1920 × 1080  •  Native 1080p"),"2560 × 1440",T("3840 × 2160  •  Высокая нагрузка","3840 × 2160  •  High load")};
+      int[] modes={1,4,2,3};
+      for(int i=0;i<4;i++){
+        int x=48+299*i;bool hot=Hot(modes[i]==4?29:23+modes[i],x,189,286,89);
+        bool sel=SceneMode()==modes[i];
+        Panel(x,189,286,89,sel,0,hot);Label(presets[i],x+23,201,22,sel?green:light,2);Label(detail[i],x+23,238,15,light);
       }
-      Panel(48,303,581,333);Panel(648,303,583,333);
-      Section(T("Видеокарта","GPU"),74,330);
-      Badge(57,238,320,174,T("Дискретная","Dedicated"),cfg["IntegratedGPU"]!=1);
-      Badge(58,422,320,174,T("Встроенная","Integrated"),cfg["IntegratedGPU"]==1);
-      Label(T("Если выбранной карты нет, игра использует доступную.","If your GPU is unavailable, the game will use a compatible one."),74,370,15,mutedC);
-      Switch(33,74,397,524,T("Во весь экран","Fullscreen"),"Fullscreen");
-      Switch(34,74,442,524,T("Вертикальная синхронизация","Vertical sync"),"Vsync");
-      Label(T("Размер окна","Window size"),74,495,16,light);
-      int[] res={1280,1600,1920};for(int i=0;i<3;i++)Badge(45+i,74+i*177,526,167,res[i]+" × "+(res[i]*9/16),cfg["Width"]==res[i]&&cfg["Fullscreen"]==0);
-      int scene=SceneScale();
-      Label(T("Сцена  ","Scene  ")+(scene*1280)+" × "+(scene*720)+T("    /    Вывод  ","    /    Output  ")+DisplayWidth()+" × "+(DisplayWidth()*9/16),74,586,15,mutedC);
-      Section(T("Качество изображения","Image quality"),675,327);
-      Label(T("Сглаживание","Anti-aliasing"),675,373,16,light);
-      for(int i=0;i<3;i++)Badge(35+i,910+i*99,362,94,i==0?T("Выкл.","Off"):i==1?"FXAA":"FXAA +",cfg["AA"]==i);
-      Label(T("Фильтрация текстур","Texture filtering"),675,426,16,light);
-      for(int i=0;i<4;i++)Badge(40+i,908+i*75,415,70,(2<<i)+"×",cfg["Aniso"]==2+i);
-      Label(T("Потоки компиляции","Compiler threads"),675,479,16,light);
-      for(int i=0;i<3;i++)Badge(50+i,912+i*98,468,90,(i+2).ToString(),cfg["Threads"]==2+i);
-      if(SceneScale()>1)Switch(56,675,518,519,T("Прямая передача текстур","Direct texture transfer"),"DirectColor");
-      else Label(T("Прямая передача доступна в Quad HD и Ultra HD","Direct transfer is available in Quad HD and Ultra HD"),675,530,15,mutedC);
-      Switch(55,675,571,519,T("Эффекты","Effects")+(cfg["FX4K"]==1?"   4K":"   1080p"),"FX4K");
+      Panel(48,295,581,360);Panel(648,295,583,360);
+      Section(T("Видеокарта","GPU"),74,315);
+      Badge(57,238,307,174,T("Дискретная","Dedicated"),cfg["IntegratedGPU"]!=1);
+      Badge(58,422,307,174,T("Встроенная","Integrated"),cfg["IntegratedGPU"]==1);
+      Label(T("Если выбранной карты нет, игра использует доступную.","If your GPU is unavailable, the game will use a compatible one."),74,350,13,mutedC);
+      Switch(33,74,365,524,T("Во весь экран","Fullscreen"),"Fullscreen");
+      Switch(34,74,397,524,T("Вертикальная синхронизация","Vertical sync"),"Vsync");
+      Switch(30,74,429,524,T("Сразу к титульному экрану","Skip to the title screen"),"SkipIntro");
+      Switch(32,74,461,524,T("Компилировать шейдеры заранее","Pre-compile shaders"),"Precompile");
+      Switch(31,74,493,524,T("Моды из папки Gamma\\Mods","Mods from the Gamma\\Mods folder"),"Mods");
+      Label(T("Размер окна","Window size"),74,550,16,light);
+      int[] res={1280,1600,1920};for(int i=0;i<3;i++)Badge(45+i,218+i*127,540,120,res[i]+" × "+(res[i]*9/16),cfg["Width"]==res[i]&&cfg["Fullscreen"]==0);
+      Label(T("Потоки компиляции","Compiler threads"),74,592,16,light);
+      for(int i=0;i<3;i++)Badge(50+i,308+i*97,582,90,(i+2).ToString(),cfg["Threads"]==2+i);
+      int output=DisplayWidth()*9/16, scene=SceneHeight();
+      Label(T("Сцена  ","Scene  ")+(scene*16/9)+" × "+scene+T("    /    Вывод  ","    /    Output  ")+DisplayWidth()+" × "+output+
+        (scene>output?T("    /    Суперсэмплинг","    /    Supersampled"):scene<output?T("    /    Апскейл","    /    Upscaled"):T("    /    Точно 1:1","    /    Exactly 1:1")),74,627,14,mutedC);
+      Section(T("Качество изображения","Image quality"),675,315);
+      Label(T("Сглаживание","Anti-aliasing"),675,358,16,light);
+      for(int i=0;i<3;i++)Badge(35+i,910+i*99,348,94,i==0?T("Выкл.","Off"):i==1?"FXAA":"FXAA +",cfg["AA"]==i);
+      Label(T("Масштаб и резкость","Upscaling and sharpening"),675,403,16,light);
+      for(int i=0;i<3;i++)Badge(90+i,910+i*99,393,94,i==0?T("Обычный","Standard"):i==1?"CAS":"FSR 1",cfg["Scaler"]==i);
+      Label(T("Фильтрация текстур","Texture filtering"),675,448,16,light);
+      for(int i=0;i<4;i++)Badge(40+i,908+i*75,438,70,(2<<i)+"×",cfg["Aniso"]==2+i);
+      Label(T("Дальность прорисовки","Draw distance"),675,493,16,light);
+      string[] far={"1×","1.5×","2×","3×"};int[] distances={100,150,200,300};
+      for(int i=0;i<4;i++)Badge(94+i,908+i*75,483,70,far[i],Distance()==distances[i]);
+      Switch(55,675,534,519,T("Эффекты","Effects")+(cfg["FX4K"]==1?"   4K":"   1080p"),"FX4K");
+      if(SceneScale()>1)Switch(56,675,580,519,T("Прямая передача текстур","Direct texture transfer"),"DirectColor");
+      else Label(T("Прямая передача недоступна при 1280 × 720","Direct transfer is not available at 1280 × 720"),675,594,15,mutedC);
     }
     void InputPage(){
       Head(T("Управление","Controls"),T("Значки меняются в самой игре, когда ты берёшь геймпад или пользуешься клавиатурой.","In-game prompts follow the device you are using."));
@@ -521,7 +555,7 @@ sealed partial class Gamma : Form {
       string state=game!=IntPtr.Zero?T("Игра запущена","Running"):ready?T("Игра найдена","Ready"):T("Игра не найдена","Missing files");
       int width=DisplayWidth();
       Label(state,58,684,15,light);Label("DX12",244,684,15,green,2);
-      Label((SceneScale()*720)+"p   /   "+T("Экран  ","Output  ")+width+" × "+width*9/16,331,684,15,mutedC);
+      Label(SceneHeight()+"p   /   "+T("Экран  ","Output  ")+width+" × "+width*9/16,331,684,15,mutedC);
       if(tab!=0)Play(1017,670,201,false);
       else {
         Badge(72,677,676,48,"<");Badge(73,1174,676,48,">");
