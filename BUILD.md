@@ -60,6 +60,31 @@ Frame generation is not included. FSR 3 needs motion vectors, which this game do
 
 Tested with a Europe disc on a GTX 1650 at 1080p: title scene, menus and the first fights at 27 to 30 FPS with 3× draw distance. The open city and later missions are untested.
 
+## Asset tool
+
+`scripts/hulk_assets.py` extracts and imports game assets. Edit or upscale the files in between with any tool you like. It needs Python 3.10 or newer with Pillow and NumPy (`pip install pillow numpy`). Movies also need [ffmpeg](https://ffmpeg.org/) on PATH or `--ffmpeg <path>`. `<game>` is the folder that holds `default.xex`.
+
+```powershell
+python scripts/hulk_assets.py extract <game> Work\hulk --type textures --match "*hulk*"
+python scripts/hulk_assets.py import <game> Work\hulk "<installation>\Gamma\Mods"
+```
+
+Movies are extracted only with `--type movies`. Import takes only changed files and replaces the earlier import. Delete `Gamma/Mods` or switch Mods off to return to the original game. `list` shows the assets and `verify` checks that they convert without loss.
+
+| Asset | Extracted as | Import rules |
+| --- | --- | --- |
+| Textures | PNG, stored upside down as in the game | Same shape, sides in multiples of 4, up to 8192. Larger sizes work. |
+| Cube maps and HDR textures | DDS | Extract only. |
+| Models | OBJ with positions and UVs | Same number and order of vertices. No new geometry or bones. |
+| Sounds in IMA format | WAV | 16-bit PCM. Longer sounds are cut to the original length. |
+| Sounds in MPEG format | MP2 | Same format, not larger than the original. |
+| Movies and cutscenes | MKV with the original video and every language | Save the edited video over the MKV, or next to it with the same name, such as `5111A.mp4`. Any format ffmpeg reads works. The length must match. The original sound is kept. |
+| Other records (`--type raw`) | BIN | Same size. |
+
+The renderer keeps up to 1 GB of replacement textures in video memory and shows the originals beyond that. Do not share extracted game files.
+
+Movies are converted to the MPEG-1 video the game plays, up to 1280 × 720. The originals are 640 × 360, except the 1280 × 720 logos. `--video-height 1080` allows 1920 × 1080, but the game decodes movies on the processor: on the test PC (GTX 1650 laptop) a cutscene held 30 FPS at 720p, but at 1080p 63 seconds of video took 84 seconds. The `pal_movies` folder holds 25 fps copies for 50 Hz mode. The Europe test build plays the `movies` folder.
+
 ## Updating
 
 The default channel is `GenryTheFox0/Project-Gamma`. The local override `Gamma/releases.txt` accepts a single owner/repository name. The launcher reads the numeric tag from update-channel.txt on main. If that request fails it checks the public release list, including published pre-releases. Update this pointer after publishing and verifying the assets. A version must have a numeric tag such as `v0.2.0`, be strictly newer, and provide both `Project-Gamma-Setup.exe` and `Project-Gamma-Setup.exe.sig`. The ZIP for manual installation is optional. Do not rename the two updater assets.
@@ -72,11 +97,12 @@ Maintainers use `-Sign` in the Windows profile that owns the matching private si
 
 Disc verification is exact. The installer does not convert other game revisions. The SDK still handles PM4, interrupts, depth and incompatible resolves. Some effects use lower-resolution stages. The in-game text is not translated by this installer. The initial QA coverage is the opening sequence and first factory area.
 
-### Credits for the Europe edition, display options
+### Credits for the Europe edition, display options and asset tool
 
 - [Gamma Reborn](https://github.com/lilsy372/The-Incredible-Hulk-Gamma-Reborn) by lilsy372 (MIT): the Media 2 build preset, manifest and branch target list for the Europe executable.
 - [The Incredible Hulk Recompiled](https://github.com/TekRantGaming/incredible-hulk-recompiled) by TekRantGaming (MIT): the project Gamma Reborn is forked from, and `tools/find_missing_funcs.py`, which made `patches/indirect_funcs_media2.toml`.
-- [AD010](https://github.com/AD010/Hulk-NativePC-Source) (MIT): the archive, texture, model and sound format research behind the draw distance option.
+- [AD010](https://github.com/AD010/Hulk-NativePC-Source) (MIT): the archive, texture, model and sound format research behind `scripts/hulk_assets.py` and the draw distance option.
+- [ffmpeg](https://ffmpeg.org/) (LGPL or GPL, not included): reads and converts movies for the asset tool.
 - [AMD FidelityFX](https://gpuopen.com/fidelityfx-super-resolution/) FSR 1 and CAS (MIT), through the shaders included in the ReXGlue SDK.
 - [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk) 0.10.0 and the [Xenia](https://github.com/xenia-project/xenia) technology it uses: code generation and runtime.
 
