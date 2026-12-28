@@ -66,6 +66,14 @@ partial class Launcher {
             s.Save(file);Check(new Choices(file).screen==n,"Panel round trip");
             Gamma.Hz[n]=before;
         }
+        var oldHz=(int[])Gamma.Hz.Clone();
+        for(int i=1;i<Gamma.Hz.Length;++i)Gamma.Hz[i]=144;
+        s.screen=17;
+        InvokeItem(30);ScreenProof(dir,"ultrawide-list");
+        Check(Gamma.Width[17]==3440 && Gamma.Height[17]==1440,"21:9 mode");
+        Check(Gamma.Width[20]==5120 && Gamma.Height[20]==1440,"32:9 mode");
+        InvokeItem(121);Check(s.screen==20,"32:9 selection");
+        Array.Copy(oldHz,Gamma.Hz,oldHz.Length);
         s.screen=0;
         InvokeItem(53);ScreenProof(dir,"support");InvokeItem(9);
         InvokeItem(30);ScreenProof(dir,"screen");InvokeItem(100);

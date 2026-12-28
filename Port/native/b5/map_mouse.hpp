@@ -32,7 +32,7 @@ inline std::mutex lock;
 inline std::atomic<unsigned> generation{0};
 inline void select(Page mode) {
     if(mode==current.load())return;
-    {std::lock_guard guard(lock);cmd={};generation++;current.store(mode);}
+    {std::lock_guard guard(lock);cmd={};generation++;current.store(mode);gamma_view::mapOpen.store(mode==Page::map);}
     if(qa())LOGR("Map control page=%u",unsigned(mode));
     if(auto w=static_cast<HWND>(app::Window()))PostMessageW(w,refresh,0,0);
 }

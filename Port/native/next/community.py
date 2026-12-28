@@ -30,26 +30,35 @@ extern int effects;
         code=one(code,token,token+"\n    [branch] if(photoOptions.w>0.5) c.rgb=GammaDisplayFX(c.rgb,i.uv,size,photoOptions.w);")
         key="display_" if api=="d3d12" else "c"
         code=one(code,key+".photo[0]=0.f;",key+".photo[0]=0.f;"+key+".photo[3]=float(gamma_view::effects);")
+        if api=='vulkan':
+            old="""    if (Latch(binds_.viewport, vp)) vkCmdSetViewport(cmd, 0, 1, &vp);
+    RECT sr = HostRect(GuestScissor(s, b.w, b.h), b.scale);"""
+            code=one(code,old,"""    RECT sr = HostRect(GuestScissor(s, b.w, b.h), b.scale);
+    gamma_view::center(s,b.w,vp.x,vp.width,sr);
+    if (Latch(binds_.viewport, vp)) vkCmdSetViewport(cmd, 0, 1, &vp);""")
+        else:
+            old='    '+('D3D12_RECT' if api=='d3d12' else 'RECT')+' sc = HostRect(GuestScissor(s, bound.w, bound.h), bound.scale);'
+            code=one(code,old,old+'\n    gamma_view::center(s,bound.w,vp.TopLeftX,vp.Width,sc);')
+        if api=='d3d12':
+            mark='    gamma_view::center(s,bound.w,vp.TopLeftX,vp.Width,sc);'
+            code=one(code,mark,'''    // Also recognise equivalent bytecode variants from dynamic guest shader instances.
+    gamma_view::center(s,bound.w,vp.TopLeftX,vp.Width,sc,
+        k.ps==0xc9fd85e7633540cbull || k.ps==0x77897549b8358a56ull ||
+        k.ps==0xad03d783eeb5a48full || k.ps==0x0b8cdf5ddca6f565ull ||
+        (k.ps==0x21dbe2c5299228a3ull && a.prim==13));''')
+        rect='D3D12_RECT' if api=='d3d12' else 'RECT'
+        old='        '+rect+' host = HostRect(r, t->scale);'
+        code=one(code,old,old+'''
+        // The circular radar uses a separate partial depth/stencil clear
+        // before any draw. Its old right edge would clip a centered radar.
+        if(!whole&&(flags&kClearStencil)&&r.x1>=70&&r.x1<=82&&r.x2>=433&&r.x2<=445&&
+           r.y1>=328&&r.y1<=340&&r.y2>=691&&r.y2<=703)
+            gamma_view::radarClear(host,width,t->scale);''')
+        old='    '+rect+' sc{0, 0, LONG(swap_w_), LONG(swap_h_)};'
+        code=one(code,old,old+'\n    if(preset_view_<0)gamma_view::mapEdges(sc,swap_w_,swap_h_);')
         jobs[job]=put('community_'+api+'.cpp',header+'\n'+code)
     code=source(jobs['+camera_hook'])
-    code=one(code,'    Pose desired=original;', '''    // Camera data is a temporary scene copy. Tighten the horizontal
-    // projection only when the output viewport actually uses 16:10.
-    const float hScale=gamma_view::horizontal(value(c+projectionOffset),value(c+projectionOffset+20));
-    if(hScale!=1.f){
-        ppc_stf32(c+projectionOffset,value(c+projectionOffset)*hScale);
-        for(unsigned row=0;row<4;++row){
-            auto* element=c+vpOffset+16*row;
-            ppc_stf32(element,value(element)*hScale);
-        }
-        ppc_stf32(c+544,1.6f);
-        if(qa){
-            static std::atomic_flag seen=ATOMIC_FLAG_INIT;
-            if(!seen.test_and_set())LOGR("PC world 16:10 scale=%.5f ratio=%.5f",double(hScale),
-                  double(value(c+projectionOffset+20)/value(c+projectionOffset)));
-        }
-    }
-    Pose desired=original;''')
-    jobs['+camera_hook']=put('community_camera.cpp',header+'\n'+code)
+    jobs['+camera_hook']=put('community_camera.cpp','#define GAMMA_VIEW_EMBEDDED\n'+header+'\n'+code)
     for k,key in (('+pc_host','host'),('+menu','menu'),('+awards','awards'),('+photo','photo')):
         code=source(jobs[k])
         if k=='+photo':
@@ -90,15 +99,33 @@ extern int effects;
     # Real hardware output choices are filtered through EnumDisplaySettings.
     for k,n in (('app/main','main'),('+settings','settings'),('+menu','menu')):
         code=source(jobs[k])
-        if 'constexpr Size sizes[]=' in code:
-            code=one(code,'{7680,4320}};', '{7680,4320},{1280,800},{1440,900},{1680,1050},{1920,1200},{2560,1600},{2880,1800},{3200,2000},{3840,2400}};')
         if k=='app/main':
             code=one(code,'    LONG_PTR visible = IsWindowVisible(g_hwnd)', '''    if(std::getenv("GAMMA_QA_MUTE")&&std::getenv("GAMMA_QA_PANEL")){
         // Hidden QA uses a client-sized window and never changes the desktop mode.
         s.display_mode=DisplayMode::Windowed;
         out.width=1280;out.height=800;
+        const auto* panel=std::getenv("GAMMA_QA_PANEL");
+        for(const auto& mode:gamma_screen::sizes){
+            if(mode.w && (std::to_string(mode.w)+"x"+std::to_string(mode.h))==panel){
+                out.width=mode.w;out.height=mode.h;break;
+            }
+        }
     }
     LONG_PTR visible = IsWindowVisible(g_hwnd)''')
+            mark='    if (s.display_mode == DisplayMode::Windowed) {'
+            code=one(code,mark,'''    if(std::getenv("GAMMA_QA_MUTE")&&std::getenv("GAMMA_QA_PANEL")){
+        // QA: no framed window size limit and no physical monitor mode switch.
+        SetWindowLongPtrW(g_hwnd,GWL_STYLE,WS_POPUP|visible);
+        SetWindowPos(g_hwnd,nullptr,0,0,int(out.width),int(out.height),SWP_FRAMECHANGED|SWP_NOACTIVATE|SWP_NOZORDER);
+        return;
+    }
+'''+mark)
+            mark='LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {'
+            code=one(code,mark,mark+'''
+    if(msg==WM_GETMINMAXINFO&&lp&&std::getenv("GAMMA_QA_MUTE")&&std::getenv("GAMMA_QA_PANEL")){
+        auto* m=reinterpret_cast<MINMAXINFO*>(lp);
+        m->ptMaxTrackSize={8192,4608};m->ptMaxSize=m->ptMaxTrackSize;return 0;
+    }''')
         jobs[k]=put('panel_'+n+'.cpp',code)
 
     code=source(jobs['+client'])
@@ -122,4 +149,4 @@ extern int effects;
             if (queued < target) {''')
     code=one(code,'if(audio::QueuedBuffers()>=kQueue)audio::WaitPlayback();','if(audio::QueuedBuffers()>=target)audio::WaitPlayback();')
     jobs['+client']=put('community_audio.cpp',code)
-    print('Community: 16:10 camera + three presenters, raw mouse, guarded cursor, adaptive PCM queue',flush=True)
+    print('Community: 16:10 and ultrawide + centered HUD + three presenters, raw mouse, guarded cursor, adaptive PCM queue',flush=True)

@@ -129,7 +129,7 @@ partial class Launcher {
         g.Restore(state);
         Label("PROJECT GAMMA",86,288,156,25,17,Lime,true);
         RuleAt(229,294,229,307,Color.FromArgb(140,184,199,176));
-        Label("V1.0",246,288,86,25,16,Paper,true);
+        Label("V1.0.1",246,288,86,25,16,Paper,true);
     }
     void HeroIV(){
         var region=new Rectangle(16,67,1048,441);

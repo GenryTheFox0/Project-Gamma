@@ -73,7 +73,7 @@ internal static class Art {
             Draw(g,"THE INCREDIBLE HULK   /   PC",182,97,23,Paper);
             Draw(g,"PROJECT",72,166,63,Paper,true);
             Draw(g,"GAMMA",65,214,145,Lime,true);
-            Draw(g,"V1.0",96,449,25,Ink,true);
+            Draw(g,"V1.0.1",96,449,25,Ink,true);
             Draw(g,"WINDOWS x64   /   DX12   /   DX11   /   VULKAN",229,453,18,Paper);
             Draw(g,"GENRYTHEFOX",74,552,17,Faint,true);
             g.DrawImage(mark,629,-2,649,649);

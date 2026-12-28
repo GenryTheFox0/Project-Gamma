@@ -9,6 +9,9 @@
 #include "cpu/ppc_ops.h"
 #include "core/log.h"
 #include "next/camera_pose.h"
+#ifndef GAMMA_VIEW_EMBEDDED
+#include "next/community_view.hpp"
+#endif
 
 extern "C" void __imp__sub_825E3338(PPCContext&,uint8_t*);
 namespace gamma_camera {
@@ -109,17 +112,27 @@ void submit(PPCContext& ctx,uint8_t* base,uint32_t stack,unsigned site){
     Pose original{};
     if(!unpack(c,original)){if(qa)observe(site,c,false,false);return;}
     Pose desired=original;
-    if(!overridePose(original,desired)||!basis(desired)){
+    const bool photo=overridePose(original,desired)&&basis(desired);
+    if(!photo)desired=original;
+    const float lens=gamma_view::horizontal(value(c+projectionOffset),value(c+projectionOffset+20));
+    if(!photo && lens==1.f){
         if(qa)observe(site,c,true,false);
         return;
     }
     bool changed=true;
-    if(std::memcmp(&original,&desired,sizeof(Pose))){
+    if(lens!=1.f||std::memcmp(&original,&desired,sizeof(Pose))){
         // The title builds a fresh inverse, view-projection, corners and
         // all six culling planes inside this copy. The layout also contains
         // owner metadata. Keep it intact and restore all bytes on rejection.
         uint8_t backup[cameraSize];
         std::memcpy(backup,c,sizeof(backup));
+        // Change the projection BEFORE recomputing VP, corners and all six planes.
+        // Work only on this submission's private camera. Scene owners stay intact.
+        const float targetX=value(c+projectionOffset)*lens;
+        if(lens!=1.f){
+            ppc_stf32(c+projectionOffset,targetX);
+            ppc_stf32(c+544,value(c+projectionOffset+20)/targetX);
+        }
         pack(c+poseOffset,desired);
         auto child=ctx;
         child.r[3]=destination;
@@ -127,7 +140,7 @@ void submit(PPCContext& ctx,uint8_t* base,uint32_t stack,unsigned site){
         const unsigned control=_mm_getcsr();
         __imp__sub_825E3338(child,base);
         _mm_setcsr(control);
-        if(!validResult(c,desired)){
+        if(!validResult(c,desired)||std::abs(value(c+projectionOffset)-targetX)>.0001f){
             std::memcpy(c,backup,sizeof(backup));changed=false;
             if(qa){
                 static std::atomic_flag seen=ATOMIC_FLAG_INIT;
@@ -135,7 +148,13 @@ void submit(PPCContext& ctx,uint8_t* base,uint32_t stack,unsigned site){
             }
         }
     }
-    if(changed&&!inWorld.load(std::memory_order_relaxed))inWorld.store(true,std::memory_order_release);
+    if(qa&&changed&&lens!=1.f){
+        static std::atomic<unsigned> done{0};
+        if(!(done.fetch_or(1u<<site)&(1u<<site)))
+            LOGR("GAMMA wide pass=%u aspect=%.6f lens=%.6f planes=%u",site,
+              double(value(c+projectionOffset+20)/value(c+projectionOffset)),double(lens),ppc_ld32(c+planeCountOffset));
+    }
+    if(photo&&changed&&!inWorld.load(std::memory_order_relaxed))inWorld.store(true,std::memory_order_release);
     if(qa)observe(site,c,true,changed);
 }
 }

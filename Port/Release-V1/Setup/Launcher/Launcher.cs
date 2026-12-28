@@ -11,7 +11,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Project GAMMA")]
 [assembly: AssemblyCompany("GenryTheFox")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
 partial class Launcher : Form {
     const int W=1080,H=746;
     const int Start=56,End=538;
@@ -218,3 +218,4 @@ partial class Launcher : Form {
             Label(L("V-Sync ограничивает частоту экрана","V-Sync limits output to the display","V-Sync limita la salida","V-Sync limita a saída","La V-Sync limite le débit"),747,608,286,26,15,C(0xe4c38b));
     }
 }
+

@@ -12,9 +12,9 @@ using System.Windows.Forms;
 using System.Runtime.InteropServices;
 using Timer=System.Windows.Forms.Timer;
 [assembly:System.Reflection.AssemblyTitle("Project Gamma  /  Setup")]
-[assembly:System.Reflection.AssemblyProduct("Project Gamma 1.0.0")]
+[assembly:System.Reflection.AssemblyProduct("Project Gamma 1.0.1")]
 [assembly:System.Reflection.AssemblyCompany("GenryTheFox")]
-[assembly:System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly:System.Reflection.AssemblyVersion("1.0.1.0")]
 
 sealed class GammaSetup:Form {
     const int W=1168,H=640;
@@ -41,7 +41,7 @@ sealed class GammaSetup:Form {
     public GammaSetup(bool preview,Options options){
         this.options=options;
         this.preview=preview;
-        Text="Project Gamma   /   1.0.0   /   Setup";
+        Text="Project Gamma   /   1.0.1   /   Setup";
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         FormBorderStyle=FormBorderStyle.None;AutoScaleMode=AutoScaleMode.None;StartPosition=FormStartPosition.CenterScreen;
         BackColor=ink;DoubleBuffered=true;AllowDrop=true;KeyPreview=true;
@@ -49,7 +49,7 @@ sealed class GammaSetup:Form {
         scale=Math.Min(1,Math.Min((bounds.Width-32f)/W,(bounds.Height-32f)/H));
         ClientSize=new Size((int)(scale*W),(int)(scale*H));
         dest.Text=Available(DefaultFolder(),false);
-        if(preview)dest.Text=@"D:\Games\Project Gamma 1.0.0";
+        if(preview)dest.Text=@"D:\Games\Project Gamma 1.0.1";
         foreach(var box in new[]{source,dest}){
             box.BorderStyle=BorderStyle.None;box.BackColor=panel;box.ForeColor=white;
             box.Font=new Font("Segoe UI",15.6f*scale,FontStyle.Regular,GraphicsUnit.Pixel);
@@ -81,18 +81,18 @@ sealed class GammaSetup:Form {
         timer.Interval=90;timer.Tick+=(s,e)=>{if(busy)Invalidate();};if(!preview)timer.Start();
     }
     static string DefaultFolder(){
-        string local=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Games","Project Gamma 1.0.0");
+        string local=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Games","Project Gamma 1.0.1");
         try{
 
             var fixedDrives=DriveInfo.GetDrives().Where(d=>d.IsReady&&d.DriveType==DriveType.Fixed).OrderByDescending(d=>d.AvailableFreeSpace).ToArray();
 
             if(new DriveInfo(Path.GetPathRoot(local)).AvailableFreeSpace<6L*1024*1024*1024&&fixedDrives.Length>0)
-                return Path.Combine(fixedDrives[0].RootDirectory.FullName,"Games","Project Gamma 1.0.0");
+                return Path.Combine(fixedDrives[0].RootDirectory.FullName,"Games","Project Gamma 1.0.1");
         }catch(IOException){}catch(UnauthorizedAccessException){}
         return local;
     }
     static string Available(string selected,bool browse){
-        const string folder="Project Gamma 1.0.0";
+        const string folder="Project Gamma 1.0.1";
         string path=selected;
         if(browse&&Directory.Exists(selected)&&Directory.EnumerateFileSystemEntries(selected).Any()&&
            !String.Equals(Path.GetFileName(selected),folder,StringComparison.OrdinalIgnoreCase))
@@ -180,11 +180,11 @@ sealed class GammaSetup:Form {
         Type type=Type.GetTypeFromProgID("WScript.Shell");
         dynamic shell=Activator.CreateInstance(type);
         var desktop=Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-        var path=Path.Combine(desktop,"Project Gamma 1.0.0.lnk");
+        var path=Path.Combine(desktop,"Project Gamma 1.0.1.lnk");
         for(int i=2;File.Exists(path)||Directory.Exists(path);i++)
-            path=Path.Combine(desktop,"Project Gamma 1.0.0 ("+i+").lnk");
+            path=Path.Combine(desktop,"Project Gamma 1.0.1 ("+i+").lnk");
         dynamic link=shell.CreateShortcut(path);
-        link.TargetPath=Path.Combine(folder,"Project GAMMA.exe");link.WorkingDirectory=Path.GetDirectoryName((string)link.TargetPath);link.Description="Project Gamma 1.0.0";link.Save();
+        link.TargetPath=Path.Combine(folder,"Project GAMMA.exe");link.WorkingDirectory=Path.GetDirectoryName((string)link.TargetPath);link.Description="Project Gamma 1.0.1";link.Save();
     }
     static uint Crc(byte[] b,int at,int end){
         uint v=0xffffffff;
@@ -303,7 +303,7 @@ sealed class GammaSetup:Form {
                 using(var b=new SolidBrush(green))ctx.FillRectangle(b,28,33,45,4);
                 Art.Draw(ctx,"THE INCREDIBLE HULK",87,23,17,white,true);
                 using(var b=new SolidBrush(green))ctx.FillRectangle(b,29,565,76,24);
-                Art.Draw(ctx,"V1.0",42,568,14,ink,true);
+                Art.Draw(ctx,"V1.0.1",42,568,14,ink,true);
                 ctx.DrawImage(Art.mark,-24,67,379,379);
                 Art.Draw(ctx,"PROJECT",26,453,32,white,true);
                 Art.Draw(ctx,"GAMMA",22,478,76,green,true);

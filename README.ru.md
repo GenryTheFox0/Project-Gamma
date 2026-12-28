@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-v1.0.0-Windows-x64-Full-Setup.exe"><img src="media/beta2/download-ru.svg" width="344" alt="Скачать для Windows"></a><br>
-  <strong>V1.0.0</strong> · Windows x64 · Нужна своя копия игры для Xbox 360 (USA GameStop)
+  <a href="https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-V1-Full-Setup-1.0.1.exe"><img src="media/beta2/download-ru.svg" width="344" alt="Скачать для Windows"></a><br>
+  <strong>V1.0.1</strong> · Windows x64 · Нужна своя копия игры для Xbox 360 (USA GameStop)
 </p>
 
 <p align="center">
@@ -20,6 +20,10 @@
   <a href="https://t.me/teamgenrythefox">Telegram</a> &nbsp;·&nbsp;
   <a href="https://github.com/GenryTheFox0/Project-Gamma/issues/new?template=bug.md">Сообщить об ошибке</a>
 </p>
+
+**[Финальный микропатч V1 · 1.0.1 · 21:9 и 32:9](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-V1-Ultrawide-1.0.1.zip)**
+
+Закрой игру и лаунчер, сохрани копии четырёх файлов из инструкции и распакуй ZIP с заменой рядом с Project GAMMA.exe. Выбери «На весь экран» при нужном разрешении рабочего стола или укажи доступный режим монитора. Камера охватывает больше города по бокам, интерфейс и карта сохраняют пропорции. Внутреннее разрешение сцены задаётся отдельно.
 
 **[F7 — превращение в Красного Халка](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-v1.0.0-Crimson-Red-Hulk-F7.zip)** · Дополнительный мод Crimson для Windows 1.0, 98,5 МБ.
 
@@ -47,7 +51,7 @@
 
 **Известная проблема.** При внутреннем разрешении ниже 720p эффекты частиц могут исчезать. Рекомендуем выбрать 1280×720 или выше.
 
-1. **[Скачай установщик](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-v1.0.0-Windows-x64-Full-Setup.exe)**. Перетащи в него **папку установленной Beta 3** или свою копию Xbox 360 **USA GameStop**. Подойдут папка игры, `default.xex`, ISO, XISO или ZIP с одной игрой.
+1. **[Скачай установщик](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-V1-Full-Setup-1.0.1.exe)**. Перетащи в него **папку установленной Beta 3** или свою копию Xbox 360 **USA GameStop**. Подойдут папка игры, `default.xex`, ISO, XISO или ZIP с одной игрой.
 2. Укажи **новую пустую папку**, выбери язык и нажми **«Установить»**. Старая установка останется на месте. На одном диске установщик может использовать общие неизменяемые файлы.
 3. **Хочешь продолжить со своего места?** Заранее сделай копию `Gamma\Saves`. На последнем экране до запуска нажми **«Перенести сохранение»** и выбери файл `Gamma\Saves\HULK.SAV\HULK.SAV` из старой папки. Для переноса нужен пустой профиль.
 4. Нажми **«Играть»**. Для прохождения начни с DirectX 12, 1080p и лимита 60 кадров/с. При первом запуске игра готовит шейдеры.

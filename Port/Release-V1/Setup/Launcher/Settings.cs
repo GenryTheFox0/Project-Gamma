@@ -7,7 +7,7 @@ using System.Windows.Forms;
 using System.Drawing;
 
 internal static class Gamma {
-    internal const string Version="1.0.0";
+    internal const string Version="1.0.1";
     internal static readonly string Root=AppDomain.CurrentDomain.BaseDirectory;
     internal static string PathOf(string name){return System.IO.Path.Combine(Root,name);}
     internal static readonly string Game=PathOf(@"Gamma\Direct\GAMMA.exe");
@@ -20,8 +20,8 @@ internal static class Gamma {
     };
     internal static readonly string[] Keys={"d3d12","d3d11","vulkan"};
     internal static readonly string[] Renderers={"DirectX 12","DirectX 11","Vulkan"};
-    internal static readonly int[] Width={0,1280,1600,1920,2048,2560,3840,7680,1280,1440,1680,1920,2560,2880,3200,3840};
-    internal static readonly int[] Height={0,720,900,1080,1080,1440,2160,4320,800,900,1050,1200,1600,1800,2000,2400};
+    internal static readonly int[] Width={0,1280,1600,1920,2048,2560,3840,7680,1280,1440,1680,1920,2560,2880,3200,3840,2560,3440,3840,3840,5120,5120,7680};
+    internal static readonly int[] Height={0,720,900,1080,1080,1440,2160,4320,800,900,1050,1200,1600,1800,2000,2400,1080,1440,1600,1080,1440,2160,2160};
     internal static readonly int[] Order={5,4,6,3,7,0,1,2};
     internal static readonly string[] Scene={"1280 × 720","1920 × 1080","2560 × 1440","960 × 540","854 × 480","640 × 360","800 × 600","1024 × 768"};
     internal static readonly string[] Languages={"EN","RU","ES","PT","FR"};

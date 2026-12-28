@@ -1,4 +1,4 @@
-// Project Gamma 1.0.0, offline importer. Only files on the signed-off disc
+// Project Gamma 1.0.1, offline importer. Only files on the signed-off disc
 // manifest can reach the game folder, and the paths come from that manifest.
 using System;
 using System.IO;

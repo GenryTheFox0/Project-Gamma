@@ -3,7 +3,10 @@ namespace gamma_screen {
 // never changes the OS mode on its own. No persistent desktop modifications.
 struct Size {unsigned w,h;};
 constexpr Size sizes[]={{0,0},{1280,720},{1600,900},{1920,1080},{2048,1080},
-                         {2560,1440},{3840,2160},{7680,4320}};
+                         {2560,1440},{3840,2160},{7680,4320},
+                         {1280,800},{1440,900},{1680,1050},{1920,1200},{2560,1600},{2880,1800},{3200,2000},{3840,2400},
+                         {2560,1080},{3440,1440},{3840,1600},{3840,1080},{5120,1440},{5120,2160},{7680,2160}};
+static_assert(std::size(sizes)<=32);
 inline constexpr int count=int(std::size(sizes));
 inline std::atomic<int> selected{0};
 inline std::atomic<unsigned> supported{1};

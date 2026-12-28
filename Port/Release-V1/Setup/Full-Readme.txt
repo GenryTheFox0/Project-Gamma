@@ -1,4 +1,4 @@
-﻿PROJECT GAMMA 1.0.0 • Windows x64 • Full Setup
+PROJECT GAMMA 1.0.1 • Windows x64 • Full Setup
 
 Start Full Setup and choose your supported Xbox 360 game data (folder, ISO, XISO or ZIP). No earlier PC build is required. Install into a new folder. The installer verifies the data locally and prepares the PC assets. Launch Project GAMMA.exe from your new installation.
 Select Studio and SDK during installation to get the mod editor, development tools and local symbol importer. See SDK/Guide.md. The external function database and HD packs are not bundled.

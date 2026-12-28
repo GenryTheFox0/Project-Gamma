@@ -13,22 +13,22 @@ partial class Launcher {
         hits.Clear();int n=id==30?Gamma.Width.Length+1:id==31?8:5;
         int x=id==30?430:id==31?747:816;
         int w=id==30?292:id==31?285:193;
-        int h=35*n+12;int top=id==3?61:Math.Min(305,H-h-22);
+        int step=id==30?Math.Min(35,(H-44)/n):35;int h=step*n+12;int top=id==3?61:Math.Min(305,H-h-22);
         Box(Color.FromArgb(85,0,0,0),x-5,top-5,w+10,h+10,9);
         Box(Rule,x-1,top-1,w+2,h+2,7);Box(C(0x171d1b),x,top,w,h,7);
         string[] langs={"English","Русский","Español","Português","Français"};
         for(int i=0;i<n;++i){
             bool valid=id!=30||i<2||Gamma.Hz[i-1]!=0;
-            int y=top+6+i*35;
+            int y=top+6+i*step;
             bool sel=id==3?i==s.lang:id==30?i-1==s.screen:Gamma.Order[i]==s.scene;
-            bool hot=valid&&Hot(100+i,x+5,y,w-10,35);
-            if(hot||sel||(keyboard&&i==index))Box(sel?C(0x2d3b27):Over,x+6,y,w-12,34,4);
+            bool hot=valid&&Hot(100+i,x+5,y,w-10,step);
+            if(hot||sel||(keyboard&&i==index))Box(sel?C(0x2d3b27):Over,x+6,y,w-12,step-1,4);
             var col=!valid?Dim:sel?Lime:Paper;
             var text=id==30?Output(i-1,true):id==31?Gamma.Scene[Gamma.Order[i]]:langs[i];
-            Label(text,x+18,y,w-92,34,17,col);
-            if(!valid)Label(L("Нет","N/A","N/D","N/D","N/D"),x+w-76,y,55,34,15,Dim,false,2);
-            else if(id==30&&i>=2)Label(Gamma.Hz[i-1]+Freq(),x+w-87,y,69,34,15,sel?Lime:Mid,false,2);
-            else if(sel){RuleAt(x+w-30,y+17,x+w-26,y+21,Lime,2);RuleAt(x+w-26,y+21,x+w-18,y+12,Lime,2);}
+            Label(text,x+18,y,w-92,step-1,17,col);
+            if(!valid)Label(L("Нет","N/A","N/D","N/D","N/D"),x+w-76,y,55,step-1,15,Dim,false,2);
+            else if(id==30&&i>=2)Label(Gamma.Hz[i-1]+Freq(),x+w-87,y,69,step-1,15,sel?Lime:Mid,false,2);
+            else if(sel){RuleAt(x+w-30,y+step/2,x+w-26,y+step/2+4,Lime,2);RuleAt(x+w-26,y+step/2+4,x+w-18,y+step/2-5,Lime,2);}
         }
     }
     void SupportPanel(){
