@@ -1,5 +1,5 @@
 <#
-Add the Europe player to a released Full Setup. The result installs from a USA GameStop or a Europe disc.
+Add the Europe player and this tree's launcher and SDK to a released Full Setup. The result installs from a USA GameStop or a Europe disc.
 Needs the Europe player from .\BuildPlayer.ps1 -Game <Europe default.xex>. The release is read as data and never started.
 
   .\BuildSetup.ps1 -Release .\Project-GAMMA-V1-Full-Setup-1.0.1.exe -Update .\Project-GAMMA-V1-Particles-1.0.2.zip
@@ -25,12 +25,13 @@ New-Item -ItemType Directory -Force $work|Out-Null
 # The released setup is a .NET assembly. Read its resources without loading it for execution.
 $assembly=[Reflection.Assembly]::ReflectionOnlyLoad([IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $Release).Path))
 $resources='Disc.manifest','Mark','Black','SemiBold','Package.zip','PrepareAssets.exe'
-foreach($name in $resources){
-    $stream=$assembly.GetManifestResourceStream($name)
-    if(!$stream){throw "$Release is not a Project GAMMA V1 Full Setup. It has no $name."}
-    $file=[IO.File]::Create((Join-Path $work $name))
+function Export-Resource($Assembly,[string]$Name,[string]$From){
+    $stream=$Assembly.GetManifestResourceStream($Name)
+    if(!$stream){throw "$From has no $Name resource."}
+    $file=[IO.File]::Create((Join-Path $work $Name))
     try{$stream.CopyTo($file)}finally{$file.Dispose();$stream.Dispose()}
 }
+foreach($name in $resources){Export-Resource $assembly $name $Release}
 
 function Read-Entry($Zip,[string]$Name){
     $entry=$Zip.GetEntry($Name)
@@ -40,6 +41,7 @@ function Read-Entry($Zip,[string]$Name){
     try{$stream.CopyTo($memory)}finally{$stream.Dispose()}
     ,$memory.ToArray()
 }
+$compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $package=[IO.Compression.ZipFile]::Open((Join-Path $work 'Package.zip'),'Update')
 try{
     if($Update){
@@ -57,6 +59,32 @@ try{
     }
     $icon=Join-Path $work 'Gamma.ico'
     [IO.File]::WriteAllBytes($icon,(Read-Entry $package 'Gamma/Assets/Gamma.ico'))
+
+    # The launcher art and fonts come from the released launcher. The code comes from this tree.
+    $name='Project GAMMA.exe'
+    $released=[Reflection.Assembly]::ReflectionOnlyLoad((Read-Entry $package $name))
+    $launcher=Join-Path $work $name
+    $wpf=Join-Path (Split-Path $compiler) 'WPF'
+    $arguments=@('/nologo','/target:winexe','/codepage:65001','/platform:x64','/optimize+',"/win32icon:$icon","/out:$launcher")
+    foreach($reference in 'System.IO.Compression.dll','System.Drawing.dll','System.Windows.Forms.dll','System.dll','System.Core.dll',"$wpf\PresentationCore.dll","$wpf\WindowsBase.dll"){
+        $arguments+="/r:$reference"
+    }
+    foreach($resource in 'Hero','Fist','Sky','Brazil','Captions','GammaMark','Title','Body'){
+        Export-Resource $released $resource $name
+        $arguments+="/resource:$(Join-Path $work $resource),$resource"
+    }
+    foreach($source in 'Settings','Launcher','Window','Verify','Pages','Library','Soundtrack','HD'){
+        $arguments+=Join-Path $PSScriptRoot "Release-V1\Setup\Launcher\$source.cs"
+    }
+    & $compiler @arguments
+    if($LASTEXITCODE){throw 'The launcher did not compile.'}
+    $files=@{$name=$launcher}
+    foreach($file in Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'SDK') -File){$files["SDK/$($file.Name)"]=$file.FullName}
+    foreach($path in $files.Keys){
+        $old=$package.GetEntry($path)
+        if($old){$old.Delete()}
+        [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($package,$files[$path],$path)|Out-Null
+    }
 }finally{$package.Dispose()}
 
 $europe=Join-Path $work 'Player-Europe.zip'
@@ -74,7 +102,6 @@ try{
     if($LASTEXITCODE){throw 'Could not build the Europe data importer.'}
 }finally{$env:GAMMA_EDITION=$previousEdition}
 
-$compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $arguments=@('/nologo','/target:winexe','/codepage:65001','/platform:x64','/optimize+',"/win32icon:$icon","/out:$Output")
 foreach($name in 'System.Drawing','System.Windows.Forms','Microsoft.CSharp','System.IO.Compression','System.IO.Compression.FileSystem','System.Core','System.Web.Extensions'){
     $arguments+="/r:$name.dll"

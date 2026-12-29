@@ -120,15 +120,17 @@ partial class Launcher {
             L("Резкость","Sharpening","Nitidez","Nitidez","Netteté"),
             L("Сглаживание краёв","Edge smoothing","Suavizado","Suavização","Lissage des contours"),
             L("Ввод мыши без задержки","Direct mouse input","Entrada de ratón","Entrada do mouse","Entrée souris directe"),
-            L("Удержание курсора","Keep cursor in game","Bloquear cursor","Prender cursor","Bloquer le curseur")};
+            L("Удержание курсора","Keep cursor in game","Bloquear cursor","Prender cursor","Bloquer le curseur"),
+            L("Масштабирование","Upscaling","Escalado","Ampliação","Mise à l’échelle"),
+            L("Сразу к титульному экрану","Skip to title screen","Ir al menú principal","Ir para a tela inicial","Aller à l’écran titre")};
         var levels=new[]{L("Выкл.","Off","No","Não","Non"),L("Низк.","Low","Bajo","Baixo","Bas"),
             L("Средн.","Medium","Medio","Médio","Moyen"),L("Выс.","High","Alto","Alto","Haut")};
-        for(int i=0;i<6;i++){
-            int x=48+(i%3)*332,y=476+(i/3)*52,v=s.fine[i];
+        for(int i=0;i<names.Length;i++){
+            int x=48+(i%3)*332,y=468+(i/3)*46,v=s.fine[i];
             bool hot=Hot(150+i,x,y,320,44);
             Box(hot?Over:Card,x,y,320,44,6);
             Label(names[i],x+13,y,215,44,16,Paper);
-            string value=i>=4?(v==1?L("Вкл.","On","Sí","Sim","Oui"):levels[0]):
+            string value=i==6?(v==1?"FSR 1":L("Обычное","Standard","Normal","Normal","Standard")):i>=4?(v==1?L("Вкл.","On","Sí","Sim","Oui"):levels[0]):
                 i==0?levels[v+1]:i==3&&v==2?levels[3]:levels[v];
             Label(value,x+222,y,83,44,16,v>0||i==0?Lime:Mid,true,2);
         }
@@ -136,6 +138,6 @@ partial class Launcher {
             "F4  Photo Mode    ·    F5  Screenshot    ·    F6  Achievements    ·    F10  Exit",
             "F4  Foto    ·    F5  Captura    ·    F6  Logros    ·    F10  Salir",
             "F4  Foto    ·    F5  Captura    ·    F6  Conquistas    ·    F10  Sair",
-            "F4  Photo    ·    F5  Capture    ·    F6  Succès    ·    F10  Quitter"),48,584,969,34,16,Mid);
+            "F4  Photo    ·    F5  Capture    ·    F6  Succès    ·    F10  Quitter"),48,604,969,28,16,Mid);
     }
 }

@@ -1,6 +1,7 @@
 #pragma once
 #include "paths.h"
 #include "mods.hpp"
+#include <atomic>
 #include <map>
 #include <optional>
 #include <cwctype>
@@ -64,6 +65,8 @@ struct Layers {
         }
     }
 };
+// Set while a replacement movie does not fit in the title's heap.
+inline std::atomic<bool> originalMovie{false};
 inline std::optional<fs::path> asset(const std::vector<std::string>& parts){
     static const Layers layers;
     if(layers.files.empty())return {};
@@ -72,7 +75,9 @@ inline std::optional<fs::path> asset(const std::vector<std::string>& parts){
         if(!allowed(fs::path(part)))return {};
         rel/=part;
     }
-    auto it=layers.files.find(fold(rel));
+    const auto key=fold(rel);
+    if(originalMovie&&key.ends_with(L".USM"))return {};
+    auto it=layers.files.find(key);
     if(it!=layers.files.end())return it->second;
     return {};
 }

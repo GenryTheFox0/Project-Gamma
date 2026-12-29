@@ -76,9 +76,9 @@ internal static class Gamma {
 internal sealed class Choices {
     internal int fps,renderer,screen,scene,lang,profile,volume;
     internal bool music;
-    internal static readonly string[] options={"TextureDetail","Bloom","Sharpen","EdgeAA","RawMouse","ConfineCursor"};
-    internal static readonly int[] high={2,3,3,2,1,1};
-    internal readonly int[] fine={1,0,0,0,1,1};
+    internal static readonly string[] options={"TextureDetail","Bloom","Sharpen","EdgeAA","RawMouse","ConfineCursor","Upscaler","SkipIntro"};
+    internal static readonly int[] high={2,3,3,2,1,1,1,1};
+    internal readonly int[] fine={1,0,0,0,1,1,0,0};
     internal bool sync;
     internal Choices(string file){
         for(int i=0;i<options.Length;i++)fine[i]=Gamma.Number(file,options[i],fine[i],high[i]);

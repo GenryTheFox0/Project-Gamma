@@ -194,6 +194,9 @@ extern "C" unsigned long long GammaCameraQAStart(){return cityStart.load();}
             native_entries.adapt(here,root,jobs,source,put,one)
         from next import community
         community.adapt(here,jobs,source,put,one)
+        from next import skip_intro,movie_memory
+        skip_intro.adapt(here,root,jobs,source,put,one)
+        movie_memory.adapt(here,root,jobs,source,put,one)
         from b5 import map_build, lighting, timing
         units={k:source(jobs[k]) for k in ('+menu','+pc_host','xam/input','gpu/shaders','gpu/d3d12','ppc40')}
         map_build.adapt(units,here,source,one)

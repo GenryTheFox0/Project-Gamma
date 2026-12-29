@@ -24,13 +24,14 @@
                 LARGE_INTEGER size{};uint32_t h[37]{};DWORD got=0;
                 if(!GetFileSizeEx(file.get(),&size)||size.QuadPart<164||size.QuadPart>33554432||
                    !ReadFile(file.get(),h,sizeof(h),&got,nullptr)||got!=sizeof(h)||
-                   h[0]!=0x20534444u||h[1]!=124||h[21]!=0x30315844u||h[32]!=98||
+                   h[0]!=0x20534444u||h[1]!=124||h[21]!=0x30315844u||!Shape(DXGI_FORMAT(h[32]),4,4).pitch||
                    h[33]!=3||h[34]||h[35]!=1||h[3]<4||h[4]<4||h[3]>4096||h[4]>4096||
                    h[7]!=FullChain(h[4],h[3]))continue;
                 uint64_t expected=148;
                 for(uint32_t l=0;l<h[7];l++){
                     auto a=std::max(1u,h[4]>>l),b=std::max(1u,h[3]>>l);
-                    expected+=((a+3)/4)*((b+3)/4)*16u;
+                    const auto shape=Shape(DXGI_FORMAT(h[32]),a,b);
+                    expected+=uint64_t(shape.pitch)*shape.rows;
                 }
                 if(expected!=uint64_t(size.QuadPart)||bytes+expected>(512ull<<20))continue;
                 bytes+=expected;g.files[key]=p;++count;++total;

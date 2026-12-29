@@ -2,7 +2,7 @@
 
 Windows port source, build adapters and Mod SDK for 1.0.2. Internal filenames retain some older version numbers. For modding, start with the examples below.
 
-[Build the Windows player](#build-the-windows-player) · [Europe edition](#europe-edition) · [Русский](README.ru.md)
+[Build the Windows player](#build-the-windows-player) · [Europe edition](#europe-edition) · [Asset tool](#asset-tool) · [Русский](README.ru.md)
 
 ## Try the SDK
 
@@ -63,7 +63,7 @@ If both editions are prepared, a rebuild uses USA. Add **-Edition Europe** to ch
 
 ### Europe edition
 
-The published 1.0.x setup and its patches contain only the USA player, so that setup rejects a Europe disc. Build the Europe player from your own disc, then add it to the released setup.
+The published 1.0.x setup and its patches contain only the USA player, so that setup rejects a Europe disc. Build the Europe player from your own disc, then add it to the released setup. The script also builds the launcher from this tree.
 
 ~~~powershell
 .\BuildPlayer.ps1 -Game 'D:\MyGame\default.xex' -Jobs 4
@@ -95,6 +95,43 @@ py -3 -B tools/check_sources.py --workspace .\out --build-inputs
 Select 800×600 and enter the opening factory. Look for fire and rising smoke behind the first rubble pile. Repeat on DX12, DX11 and Vulkan. For a comparison in a separate test process only, set **GAMMA_COMPARE_SPLIT_FX** to 1. Remove it before playing normally. The old widescreen canvas experiment is unnecessary.
 
 R15_Perry provided the reproduction and the original canvas experiment. The game draws 512×384 particles into a 4-sample target with a pitch of 520. Its 1024×768 scene uses a single-sample pitch of 1040. See **native/gamma_fx.py** for the check that connects those color and depth surfaces without changing the camera.
+
+## Options added after 1.0.2
+
+The published setup does not have these yet. **BuildSetup.ps1** packages the launcher and the SDK from this tree, so its setup does. Both options are on the launcher's Settings page and in the [PC] section of **Gamma\settings.ini**.
+
+| Option | Key | What it does |
+|---|---|---|
+| Upscaling | Upscaler=1 | FSR 1 (EASU) enlarges a 3D scene that is smaller than the window. It has no effect at the same or a larger size. Combine it with Sharpening. |
+| Skip to title screen | SkipIntro=1 | Skips the legal notice, the logo movies and the autosave notice. |
+
+## Asset tool
+
+**SDK/hulk_assets.py** extracts game assets and packs your edits as a normal mod. The game files are only read. It needs Python 3.10+ with Pillow and NumPy. Movies also need [ffmpeg](https://ffmpeg.org/) on PATH or **--ffmpeg**. The first path is the folder that holds **default.xex**.
+
+~~~powershell
+python SDK/hulk_assets.py extract <game> Work\hulk --type textures --match "*hulk*"
+python SDK/hulk_assets.py import <game> Work\hulk "<installation>\Mods\MyMod"
+python SDK/gamma_mod.py --root "<installation>" enable MyMod
+~~~
+
+The mod folder must be new, and its name becomes the mod ID. If one asset fails, nothing is written. **list** shows the assets and **verify** checks that they convert without loss.
+
+| Asset | Extracted as | Import rules |
+|---|---|---|
+| Textures | PNG, upside down as in the game | Same shape, sides in multiples of 4, up to 4096. Larger than the original works. |
+| Cube maps and HDR textures | DDS | Extract only. |
+| Models | OBJ with positions and UVs | Same number and order of vertices. |
+| Sounds in IMA format | WAV | 16-bit PCM. Longer sounds are cut to the original length. |
+| Sounds in MPEG format | MP2 | Same format, not larger than the original. |
+| Movies and cutscenes | MKV with every language | Save the edited video over the MKV, or beside it with the same name. The length must match. The original sound is kept. |
+| Other records (**--type raw**) | BIN | Same size. |
+
+Textures become DX10 DDS files in **game/GammaHD**. The player accepts BC1, BC2, BC3, BC7 and RGBA8 with a full mip chain, up to 32 MB a file and 512 MB over all enabled mods. RGBA8 pixels keep the byte order of the archives: blue, green, red, alpha.
+
+Movies are scaled down to 720p unless you pass **--video-height 1080**. The player reserves a larger movie buffer when a mod needs one, and plays the original movie if the title's heap has no room. Do not share extracted game files.
+
+The format research comes from [AD010](https://github.com/AD010/Hulk-NativePC-Source) (MIT). EASU comes from [AMD FidelityFX FSR 1](https://gpuopen.com/fidelityfx-superresolution/) (MIT).
 
 ## Contents and limits
 

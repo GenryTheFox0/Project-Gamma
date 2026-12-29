@@ -194,7 +194,7 @@ partial class Launcher {
             if(id==40)s.fps=Gamma.Clip(s.screen>0?Gamma.Hz[s.screen]:Gamma.desktopRate,30,240);
             if(id==42)Change(-1);
             if(id==43)Change(1);
-            if(id>=150&&id<=155){
+            if(id>=150&&id<150+Choices.options.Length){
                 int j=id-150;s.fine[j]=(s.fine[j]+1)%(Choices.high[j]+1);
                 Invalidate();return;
             }

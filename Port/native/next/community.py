@@ -27,7 +27,9 @@ extern int effects;
         code=one(code,"float4 EotCubic(float2 texel, float2 size) {",
                  source(here/"next/community_fx.hlsl")+"\nfloat4 EotCubic(float2 texel, float2 size) {")
         token="else c=img.SampleLevel(ls,i.uv/size,0);" if api=="d3d11" else "else c=img.SampleLevel(ls, i.uv / size, 0);"
-        code=one(code,token,token+"\n    [branch] if(photoOptions.w>0.5) c.rgb=GammaDisplayFX(c.rgb,i.uv,size,photoOptions.w);")
+        code=one(code,token,token+"\n    const bool enlarged=abs(ddx(i.uv.x))<0.99&&photoOptions.y<=0.5;"
+                 "\n    [branch] if(photoOptions.w>63.5&&enlarged) c.rgb=GammaUpscale(i.uv,size);"
+                 "\n    [branch] if(photoOptions.w>0.5) c.rgb=GammaDisplayFX(c.rgb,i.uv,size,photoOptions.w);")
         key="display_" if api=="d3d12" else "c"
         code=one(code,key+".photo[0]=0.f;",key+".photo[0]=0.f;"+key+".photo[3]=float(gamma_view::effects);")
         if api=='vulkan':
@@ -72,7 +74,7 @@ extern int effects;
             code=one(code,'    Sensitivity(get(L"Sensitivity",150,25,400));','''    Sensitivity(get(L"Sensitivity",150,25,400));
     constexpr float bias[]={-0.75f,0.375f,0.875f};
     gamma_view::mipDetail=bias[get(L"TextureDetail",1,0,2)];
-    gamma_view::effects=get(L"Bloom",0,0,3)+4*get(L"Sharpen",0,0,3)+16*get(L"EdgeAA",0,0,2);
+    gamma_view::effects=get(L"Bloom",0,0,3)+4*get(L"Sharpen",0,0,3)+16*get(L"EdgeAA",0,0,2)+64*get(L"Upscaler",0,0,1);
     LOGR("PC materials bias %.3f post flags %d",double(-gamma_view::mipDetail),gamma_view::effects);
     pointer::confine=get(L"ConfineCursor",1)!=0;
     rawCounts=get(L"RawMouse",1)!=0;

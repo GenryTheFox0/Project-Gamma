@@ -53,7 +53,7 @@ partial class Launcher {
             hdRoot=null;RefreshLibrary();
         }
         InvokeItem(16);ScreenProof(dir,"settings");
-        for(int j=0;j<6;j++){
+        for(int j=0;j<Choices.options.Length;j++){
             int old=s.fine[j];
             InvokeItem(150+j);
             Check(s.fine[j]==(old+1)%(Choices.high[j]+1),"Fine setting "+j);
