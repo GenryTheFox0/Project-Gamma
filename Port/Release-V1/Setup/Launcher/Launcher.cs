@@ -11,7 +11,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Project GAMMA")]
 [assembly: AssemblyCompany("GenryTheFox")]
-[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyVersion("1.0.2.0")]
 partial class Launcher : Form {
     const int W=1080,H=746;
     const int Start=56,End=538;

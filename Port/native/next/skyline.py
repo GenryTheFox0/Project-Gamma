@@ -8,7 +8,7 @@ def adapt(here, root, jobs, source, put, one):
     # pass goes back to a normal full-size source before resolving.
     for anchor in ('if (i==0 && GammaParticlePass(s))',
                    'if(native_fx)b.scale*=2.0f;',
-                   'return EnsureTarget(Surface{1024,0,1,1280},false,1280,720);'):
+                   'return EnsureTarget(Surface{1024,0,1,GammaParticlePitch(s)},false,GammaParticlePitch(s),GammaParticleHeight(s));'):
         if unit.count(anchor) != 1:
             raise RuntimeError('Unexpected D3D12 alias mapping: ' + anchor)
     resolve = 'void D3D12Backend::Resolve(const State& s, const ResolveArgs& r) {'

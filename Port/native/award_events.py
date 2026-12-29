@@ -159,9 +159,10 @@ def check():
     import tempfile
     from award_store import standalone
     here = Path(__file__).resolve().parent
-    build = here.parents[1] / 'build'
+    from gamma_workspace import build_root
+    build = build_root() / 'build'
     sdk = build / '_deps/hulk_xex_sdk-src/runtime'
-    game = here.parents[1] / 'source/xexrecomp_port/generated/game'
+    game = build_root() / 'source/xexrecomp_port/generated/game'
     plan = json.loads(sp.check_output(['ninja', '-C', build, '-t', 'compdb', '-x']))
     unit = next(e for e in plan if 'HulkXexNative.dir/' in e['output']
                 and e['output'].endswith('/runtime/xam/xam.cpp.obj'))

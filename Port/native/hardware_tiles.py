@@ -18,7 +18,8 @@ def check():
     from PIL import Image
 
     here = Path(__file__).resolve().parent
-    build = here.parents[1] / 'build'
+    from gamma_workspace import build_root
+    build = build_root() / 'build'
     sdk = build / '_deps/hulk_xex_sdk-src/runtime'
     catalogue = here.parent / 'QA/Awards/catalogue.xdbf'
     blob = catalogue.read_bytes()

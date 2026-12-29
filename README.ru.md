@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-V1-Full-Setup-1.0.1.exe"><img src="media/beta2/download-ru.svg" width="344" alt="Скачать для Windows"></a><br>
-  <strong>V1.0.1</strong> · Windows x64 · Нужна своя копия игры для Xbox 360 (USA GameStop)
+  <strong>Установщик 1.0.1</strong> · Windows x64 · Нужна своя копия игры для Xbox 360 (USA GameStop)
 </p>
 
 <p align="center">
@@ -21,9 +21,13 @@
   <a href="https://github.com/GenryTheFox0/Project-Gamma/issues/new?template=bug.md">Сообщить об ошибке</a>
 </p>
 
-**[Финальный микропатч V1 · 1.0.1 · 21:9 и 32:9](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-V1-Ultrawide-1.0.1.zip)**
+**[Патч 1.0.2 · Огонь и дым в 4:3 · 30,8 МБ](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-V1-Particles-1.0.2.zip)** · [Контрольные суммы](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/SHA256SUMS-1.0.2.txt)
 
-Закрой игру и лаунчер, сохрани копии четырёх файлов из инструкции и распакуй ZIP с заменой рядом с Project GAMMA.exe. Выбери «На весь экран» при нужном разрешении рабочего стола или укажи доступный режим монитора. Камера охватывает больше города по бокам, интерфейс и карта сохраняют пропорции. Внутреннее разрешение сцены задаётся отдельно.
+Для новой установки сначала скачай установщик 1.0.1 выше. Патч ставится на 1.0.0 и 1.0.1, в него уже входит поддержка экранов 21:9 и 32:9. Закрой игру и лаунчер. Сохрани копии **Project GAMMA.exe**, **Gamma/Direct/GAMMA.exe**, **Gamma.version** и **SDK/addresses.bin**, если он есть. Распакуй ZIP с заменой рядом с Project GAMMA.exe. Не устанавливай старый патч поверх 1.0.2.
+
+На заводе при 800×600 снова видны огонь и дым. Проверили DX12, DX11 и Vulkan. Спасибо **R15_Perry** за пример и эксперимент с широкоформатным режимом. Для других сцен с пропавшими эффектами попробуй внутреннее разрешение 1280×720 или выше.
+
+**[Исходники и SDK 1.0.2](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-V1-Developer-Kit-1.0.2.zip)** · [Собрать игру из своего default.xex](Port/README.ru.md). Скрипт сам подготовит build.ninja и 128 файлов C++.
 
 **[F7 — превращение в Красного Халка](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-v1.0.0-Crimson-Red-Hulk-F7.zip)** · Дополнительный мод Crimson для Windows 1.0, 98,5 МБ.
 

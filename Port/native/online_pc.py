@@ -86,7 +86,8 @@ def _check():
         return text.replace(old, new)
 
     here = Path(__file__).resolve().parent
-    sdk = here.parents[1] / 'build/_deps/hulk_xex_sdk-src/runtime'
+    from gamma_workspace import build_root
+    sdk = build_root() / 'build/_deps/hulk_xex_sdk-src/runtime'
     net = (here / 'out/net.cpp').read_text(encoding='utf-8-sig')
     if 'NetDll_WSAEventSelect' not in net:
         net = adapt(net, one)

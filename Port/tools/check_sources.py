@@ -6,15 +6,17 @@ base = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--workspace", type=Path, help="directory above source/ and build/ with private build inputs")
 parser.add_argument("--sdk-tests",action="store_true",help="run synthetic mod tests with this Python")
+parser.add_argument("--build-inputs", action="store_true",help="verify the local build tree while editing source files")
 args=parser.parse_args()
+if args.build_inputs and not args.workspace:parser.error("--build-inputs requires --workspace")
 errors=[]
 rows=(base/"SHA256SUMS.txt").read_text().splitlines()
-for line in rows:
+for line in ([] if args.build_inputs else rows):
     digest,name=line.split("  ",1)
     target=(base/name).resolve()
     if not target.is_relative_to(base) or not target.is_file() or hashlib.sha256(target.read_bytes()).hexdigest()!=digest:
         errors.append("missing or changed: "+name)
-print("Snapshot entries checked:",len(rows),flush=True)
+if not args.build_inputs:print("Snapshot entries checked:",len(rows),flush=True)
 if args.workspace:
     root=args.workspace.resolve()
     generated=root/"source/xexrecomp_port/generated/game"

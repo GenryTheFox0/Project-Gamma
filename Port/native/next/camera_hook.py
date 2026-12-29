@@ -46,7 +46,8 @@ def scene(text,i,one):
 
 
 def adapt(here,jobs,source,put,one):
-    tree=here.parents[1]/'source/xexrecomp_port/generated/game'
+    from gamma_workspace import build_root
+    tree=build_root()/'source/xexrecomp_port/generated/game'
     keep={}
     def read(i):
         if i not in keep:

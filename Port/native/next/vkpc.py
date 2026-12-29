@@ -118,10 +118,10 @@ bool DispatchVulkanDesktopFrame(Backend& backend,const DesktopFrameView& image){
     alias=between(d12,'static bool GammaParticlePass(const State& s) {','Target* D3D12Backend::ColorTarget(')
     anchor='Target* VulkanBackend::ColorTarget(const State& s, uint32_t i, uint32_t height) {'
     v=one(v,anchor,alias+anchor+'''
-    if(i==0 && GammaParticlePass(s))return EnsureTarget(Edram{1024,0,1,1280},false,1280,720);''')
+    if(i==0 && GammaParticlePass(s))return EnsureTarget(Edram{1024,0,1,GammaParticlePitch(s)},false,GammaParticlePitch(s),GammaParticleHeight(s));''')
     anchor='Target* VulkanBackend::DepthTarget(const State& s, uint32_t height) {'
     v=one(v,anchor,anchor+'''
-    if(GammaParticlePass(s))return EnsureTarget(Edram{0,0,1,1280},true,1280,720);''')
+    if(GammaParticlePass(s))return EnsureTarget(Edram{0,0,1,GammaParticlePitch(s)},true,GammaParticlePitch(s),GammaParticleHeight(s));''')
     anchor='    b.scale = b.rt ? b.rt->scale : ds->scale;'
     v=one(v,anchor,anchor+'\n    if(GammaParticlePass(s))b.scale*=2.f;')
     anchor='void VulkanBackend::Resolve(const State& s, const ResolveArgs& r) {'

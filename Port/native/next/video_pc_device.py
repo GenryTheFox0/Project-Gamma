@@ -139,7 +139,8 @@ PPC_FUNC(GUEST(D3DDevice_Swap)) {
 
 
 def device(here,jobs,units,d9,source,one):
-    tree=here.parents[1]/'source/xexrecomp_port/generated/game'
+    from gamma_workspace import build_root
+    tree=build_root()/'source/xexrecomp_port/generated/game'
     symbols=source(tree/'image_symbols.h')
     for pc,(name,_) in OPERATIONS.items():
         if '#define SUB_D3DDevice_'+name+' sub_'+pc not in symbols:

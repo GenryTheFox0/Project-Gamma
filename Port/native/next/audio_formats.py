@@ -102,7 +102,8 @@ inline bool unitClock(uint32_t state, uint32_t& consumed,const PacketInput* read
 
 def adapt(here,jobs,source,put,one):
     folder=here/'next'
-    tree=here.parents[1]/'source/xexrecomp_port/generated/game'
+    from gamma_workspace import build_root
+    tree=build_root()/'source/xexrecomp_port/generated/game'
     helpers=source(folder/'audio_formats.hpp').removeprefix('#pragma once\n')
     endpoint=source(jobs['audio/xaudio2'])
     marker='using Microsoft::WRL::ComPtr;'

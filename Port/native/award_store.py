@@ -83,7 +83,8 @@ def check():
     import tempfile
 
     here = Path(__file__).resolve().parent
-    build = here.parents[1] / 'build'
+    from gamma_workspace import build_root
+    build = build_root() / 'build'
     sdk = build/'_deps/hulk_xex_sdk-src/runtime'
     plan = json.loads(sp.check_output(['ninja', '-C', build, '-t', 'compdb', '-x']))
     unit = next(e for e in plan if 'HulkXexNative.dir/' in e['output']
@@ -98,7 +99,7 @@ def check():
         objects = standalone(here, tmp)
         # Exercise the actual USA wrapper and its KTHREAD error read without
         # booting the game or loading any installed profile.
-        original = (here.parents[1]/'source/xexrecomp_port/generated/game/ppc_recomp.26.cpp').read_text(
+        original = (build_root()/'source/xexrecomp_port/generated/game/ppc_recomp.26.cpp').read_text(
             encoding='utf-8-sig')
         helper = original.index('static void local_sub_824C63F8(PPCContext& __restrict ctx, uint8_t* base) {')
         write = original.index('PPC_FUNC(__imp__sub_824C4C50) {')

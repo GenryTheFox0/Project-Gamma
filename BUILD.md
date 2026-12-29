@@ -1,3 +1,5 @@
+> **Building V1.0.2?** Follow the [current Windows player guide](Port/README.md) or [инструкция на русском](Port/README.ru.md). The rest of this page documents the historical Beta 1 frontend.
+
 # Project Gamma · Beta 1 build notes
 
 This is the Windows frontend, offline importer, updater and renderer patch for an existing local recompilation. It does not contain a game executable, original archives, a disc image or generated PowerPC sources. The runtime patch targets the exact ReXGlue revision listed below.

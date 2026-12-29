@@ -167,7 +167,8 @@ namespace gamma_city { void onDecoded(uint8_t*,uint32_t,uint32_t,uint32_t,uint32
 
 def adapt(here,jobs,source,put,one):
     from next import distance_lod
-    tree=here.parents[1]/'source/xexrecomp_port/generated/game'
+    from gamma_workspace import build_root
+    tree=build_root()/'source/xexrecomp_port/generated/game'
     def read(i):return source(jobs.get(f'ppc{i}',tree/f'ppc_recomp.{i}.cpp'))
     pin(read(38),'PPC_FUNC(__imp__sub_825E7668) {',
         'f7dbae11ad397365333d07d31f6aa2f082727e0e1f8f36d38b8e9f9ed4721174')

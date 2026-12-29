@@ -59,7 +59,8 @@ def adapt(here, jobs, source, put, one):
             return;
         }
     }''')
-    effects = source(jobs.get('ppc67', here.parents[1] / 'source/xexrecomp_port/generated/game/ppc_recomp.67.cpp'))
+    from gamma_workspace import build_root
+    effects = source(jobs.get('ppc67', build_root() / 'source/xexrecomp_port/generated/game/ppc_recomp.67.cpp'))
     point = '#include "ppc_recomp_shared.h"'
     effects = one(effects, point, point + '\nextern "C" bool GammaPcEffects(PPCContext&,unsigned);')
     for mode, pc in enumerate(('828DF4B0', '828DFCC0', '828DE960')):

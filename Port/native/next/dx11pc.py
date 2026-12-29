@@ -66,11 +66,11 @@ Texture* D3D11Backend::EnsureTexture(''')
     marker='Target* D3D11Backend::ColorTarget(const State& s, uint32_t i, uint32_t height) {'
     d=one(d,marker,helper+marker+'''
     if(i==0 && GammaParticlePass(s))
-        return EnsureTarget(Edram{1024,0,1,1280},false,1280,720);''')
+        return EnsureTarget(Edram{1024,0,1,GammaParticlePitch(s)},false,GammaParticlePitch(s),GammaParticleHeight(s));''')
     marker='Target* D3D11Backend::DepthTarget(const State& s, uint32_t height) {'
     d=one(d,marker,marker+'''
     if(GammaParticlePass(s))
-        return EnsureTarget(Edram{0,0,1,1280},true,1280,720);''')
+        return EnsureTarget(Edram{0,0,1,GammaParticlePitch(s)},true,GammaParticlePitch(s),GammaParticleHeight(s));''')
     marker='    b.scale = b.rt ? b.rt->scale : ds->scale;'
     d=one(d,marker,marker+'\n    if(GammaParticlePass(s)) b.scale*=2.f;')
     r='void D3D11Backend::Resolve(const State& s, const ResolveArgs& r) {'

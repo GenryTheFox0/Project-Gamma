@@ -7,7 +7,7 @@ using System.Windows.Forms;
 using System.Drawing;
 
 internal static class Gamma {
-    internal const string Version="1.0.1";
+    internal const string Version="1.0.2";
     internal static readonly string Root=AppDomain.CurrentDomain.BaseDirectory;
     internal static string PathOf(string name){return System.IO.Path.Combine(Root,name);}
     internal static readonly string Game=PathOf(@"Gamma\Direct\GAMMA.exe");

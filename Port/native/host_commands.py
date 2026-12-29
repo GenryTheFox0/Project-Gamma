@@ -173,7 +173,8 @@ static void GammaRingCheckpoint(uint32_t frame) {
 
 
 def adapt(here, objects, source, put, one, d9):
-    tree = here.parents[1] / 'source/xexrecomp_port/generated/game'
+    from gamma_workspace import build_root
+    tree = build_root() / 'source/xexrecomp_port/generated/game'
     trace = os.getenv('GAMMA_TRACE_PM4')=='1'
     sites = []
     for index in sorted(_END_SITES.keys() | _STATE.keys()):

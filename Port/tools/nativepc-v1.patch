@@ -1,0 +1,345 @@
+diff --git a/xexrecomp_port/CMakeLists.txt b/xexrecomp_port/CMakeLists.txt
+index ad4f497..b0b5878 100644
+--- a/xexrecomp_port/CMakeLists.txt
++++ b/xexrecomp_port/CMakeLists.txt
+@@ -292,6 +292,8 @@ if(HULK_XEX_BUILD_CERTIFIED OR HULK_XEX_BUILD_RUNTIME)
+     endif()
+     set(GAME_PARTITIONS "${CMAKE_MATCH_1}")
+     add_xex_image(HulkXexNative default.xex game.toml ${GAME_PARTITIONS} game)
++    # Game hooks and the bridge test use the same staged ABI as the SDK.
++    target_include_directories(HulkXexNative PRIVATE "${SDK}/runtime/xdk")
+     target_link_libraries(HulkXexNative PRIVATE shell32 ole32 uuid)
+     # Make the SDK scanner a prerequisite for the actual recompiler,
+     # before its generated symbols can be consumed by the host build.
+@@ -320,6 +322,9 @@ if(HULK_XEX_BUILD_RUNTIME AND BUILD_TESTING)
+         eor_guest_bridge_state_test)
+         set(_target "hulk_xex_${_test}")
+         add_executable(${_target} "${CMAKE_CURRENT_SOURCE_DIR}/tests/${_test}.cpp")
++        if(_test STREQUAL "eor_guest_bridge_state_test")
++            target_include_directories(${_target} PRIVATE "${SDK}/runtime/xdk")
++        endif()
+         set_target_properties(${_target} PROPERTIES
+             CXX_STANDARD 20
+             CXX_STANDARD_REQUIRED ON)
+diff --git a/xexrecomp_port/config/game.toml b/xexrecomp_port/config/game.toml
+index 7314061..29aec38 100644
+--- a/xexrecomp_port/config/game.toml
++++ b/xexrecomp_port/config/game.toml
+@@ -7,6 +7,11 @@ xdk = 6534
+ out = "generated/game"
+ partitions = 128
+ library = "HulkXexNative.dll"
++# USA XDK 6534 import thunks sit in .xidata, outside the sections with
++# .pdata. Include its address range in dispatch, keep the metadata as data.
++# AddImports registers only the function records supplied by the XEX.
++code_sections = [".xidata", ".text", "PSFD00"]
++data_ranges = [[0x82110000, 0x821B1FC8]]
+ 
+ [symbols]
+ D3DDevice_BeginTiling = 0x8288A900
+@@ -33,6 +38,14 @@ D3DQuery_Release = 0x828821A0
+ 
+ [data]
+ 
++# USA 6534. The preceding 22-way switch reduces its input to selectors 0..7.
++# The unsigned big-endian offsets at 0x8201FCB8 are relative to 0x82342A60.
++# All eight destinations are local labels within sub_82342910.
++[[switch]]
++at = 0x82342A5C
++targets = [0x82342A60, 0x82342AF4, 0x82342BA0, 0x82342C4C,
++           0x82342CE4, 0x82342D98, 0x82342E0C, 0x82342ED8]
++
+ # Source-matched equivalents of the existing USA TU1 codegen patches.
+ # Use the original epilogue for the regional rejection; do not return
+ # from the middle of a PPC stack frame.
+diff --git a/xexrecomp_port/src/common/game_info.cpp b/xexrecomp_port/src/common/game_info.cpp
+index e3927d6..e7613b4 100644
+--- a/xexrecomp_port/src/common/game_info.cpp
++++ b/xexrecomp_port/src/common/game_info.cpp
+@@ -1,4 +1,25 @@
+ #include "app/app.h"
++#include "xam/native_windows_save_root.h"
++#include <cstdlib>
++
++namespace {
++void PrepareLocalTestSaves() {
++    // Test launches select a separate namespace before any guest threads exist.
++    // Leave the normal Documents route untouched for ordinary starts.
++    const wchar_t* isolated = _wgetenv(L"HULK_XEX_ISOLATE_SAVES");
++    if (!isolated || isolated[0] != L'1' || isolated[1] != L'\0') return;
++    const auto root = app::ExeDir() / "UserData" / "SavedGames";
++    std::error_code ec;
++    std::filesystem::create_directories(root, ec);
++    auto& session = hulk::native_save::ActiveSessionSaveRoot();
++    if (ec || !std::filesystem::is_directory(root, ec) || ec ||
++        !session.Configure(true, root) ||
++        session.Resolve(hulk::native_save::kHulkTitle, hulk::native_save::kSavedGame) != root) {
++        // Never fall back to the user's existing saves on a failed test setup.
++        std::exit(EXIT_FAILURE);
++    }
++}
++}  // namespace
+ 
+ // what the runtime asks of the game; strings must be set, hooks may stay null
+ const app::GameInfo app::kGame = {
+@@ -13,7 +34,7 @@ const app::GameInfo app::kGame = {
+     .options = {},                        // game settings kept in the settings file
+     .load = nullptr,                      // reads more from the settings file's toml::table
+     .save = nullptr,                      // writes more into it
+-    .init = nullptr,                      // after the settings load, before the window and boot
++    .init = &PrepareLocalTestSaves,
+     .loaded = nullptr,                    // image in memory, before its entry point runs
+     .window = nullptr,                    // the game window is up
+     .message = nullptr,                   // window messages first; true takes one
+diff --git a/xexrecomp_port/tools/patch_sdk_6534_events.py b/xexrecomp_port/tools/patch_sdk_6534_events.py
+index 5efb417..14ae4df 100644
+--- a/xexrecomp_port/tools/patch_sdk_6534_events.py
++++ b/xexrecomp_port/tools/patch_sdk_6534_events.py
+@@ -3,6 +3,7 @@
+ from pathlib import Path
+ import sys
+ from patch_sdk_6534 import blob_hash
++from patch_sdk_static_dispatch import patch_game_code, undo_static_game_code
+ 
+ PATCHES = [
+   [
+@@ -456,7 +457,9 @@ VULKAN_WSI_PAIRS = [
+ ]
+ 
+ def apply(source, expected, pairs):
+-    original = source
++    # The static dispatcher wraps the same function on the last configure step.
++    wrapped = expected == "e21f5d53a2591989ca513b24466a467cf7c7d71d" and "HULK_XEX_STATIC_BUILTIN" in source
++    original = undo_static_game_code(source) if wrapped else source
+     if expected == "2a14ec1933a6f6da7121ba59eb5edd13e1feda52":
+         for before, after in reversed(VULKAN_WSI_PAIRS):
+             if original.count(after) == 1:
+@@ -495,7 +498,7 @@ def apply(source, expected, pairs):
+             if original.count(before) != 1:
+                 raise ValueError("Unexpected Vulkan WSI source")
+             original = original.replace(before, after)
+-    return original
++    return patch_game_code(original) if wrapped else original
+ 
+ def main():
+     sdk = Path(sys.argv[1])
+diff --git a/xexrecomp_port/tools/patch_sdk_6534_saves.py b/xexrecomp_port/tools/patch_sdk_6534_saves.py
+index 5a30b59..2319374 100644
+--- a/xexrecomp_port/tools/patch_sdk_6534_saves.py
++++ b/xexrecomp_port/tools/patch_sdk_6534_saves.py
+@@ -4,6 +4,7 @@ from pathlib import Path
+ import re
+ import sys
+ from patch_sdk_6534 import blob_hash
++from patch_sdk_static_dispatch import BOOT_IMAGE_ANCHOR, BOOT_IMAGE_NEW
+ PIN = "644a9fabb9f5f12a8c3d0173d385df920359f93c"
+ # Avoid the Windows.h UNICODE macro remapping this SDK-internal name to
+ # kernel::CreateSymbolicLinkW in callers while the definition remains unsuffixed.
+@@ -31,16 +32,22 @@ def patch_boot(source):
+     # Normalize our own patch first so the exact upstream hash remains pinned
+     # on repeat configure runs. The old undef existed only to defend the old
+     # helper name from windows.h's UNICODE alias; it is no longer needed.
+-    original = source
++    # A previous configure may have applied the dispatcher's exact image
++    # check after this patch. Undo it for hashing only and keep it on disk.
++    has_image_check = source.count(BOOT_IMAGE_NEW) == 1
++    original = source.replace(BOOT_IMAGE_NEW, BOOT_IMAGE_ANCHOR) if has_image_check else source
++    # The upstream #undef mentions the old name twice. Restore it only
++    # after checking actual calls for a mix of old and new names.
++    original = normalize_symbolic_link_name(original)
+     if original.count(BOOT_UNDEF_NEW) == 1:
+         original = original.replace(BOOT_UNDEF_NEW, BOOT_UNDEF_OLD)
+-    original = normalize_symbolic_link_name(original)
+     if blob_hash(original) != BOOT_PIN or original.count(BOOT_UNDEF_OLD) != 1:
+         raise ValueError("Unexpected pinned kernel boot source")
+     original = original.replace(BOOT_UNDEF_OLD, BOOT_UNDEF_NEW)
+     if len(SYMBOLIC_LINK_OLD_RE.findall(original)) != 1:
+         raise ValueError("Unexpected kernel boot symbolic-link call")
+-    return SYMBOLIC_LINK_OLD_RE.sub(SYMBOLIC_LINK_NEW, original)
++    patched = SYMBOLIC_LINK_OLD_RE.sub(SYMBOLIC_LINK_NEW, original)
++    return patched.replace(BOOT_IMAGE_ANCHOR, BOOT_IMAGE_NEW) if has_image_check else patched
+ 
+ PAIRS = [
+   [
+diff --git a/xexrecomp_port/tools/patch_sdk_static_dispatch.py b/xexrecomp_port/tools/patch_sdk_static_dispatch.py
+index 2ce1f7c..9b717c4 100644
+--- a/xexrecomp_port/tools/patch_sdk_static_dispatch.py
++++ b/xexrecomp_port/tools/patch_sdk_static_dispatch.py
+@@ -171,8 +171,12 @@ CMAKE_CODELIB_COMMAND = """        COMMAND ${XEX_LLVM_BIN}/lld-link.exe /lib /ma
+ """
+ CMAKE_EXE_OLD = """    add_executable(${target} WIN32 ${XEX_RUNTIME_SOURCES} ${XEX_HOST_SOURCES} ${GAME_SOURCES} ${XEX_IMGUI_SOURCES}
+         ${GEN}/image_sha1.cpp ${GEN}/host_bodies.cpp)"""
+-CMAKE_EXE_NEW = """    add_executable(${target} WIN32 ${XEX_RUNTIME_SOURCES} ${XEX_HOST_SOURCES} ${GAME_SOURCES} ${XEX_IMGUI_SOURCES}
++CMAKE_EXE_PREVIOUS = """    add_executable(${target} WIN32 ${XEX_RUNTIME_SOURCES} ${XEX_HOST_SOURCES} ${GAME_SOURCES} ${XEX_IMGUI_SOURCES}
+         ${GEN_SOURCES} ${GEN}/image_sha1.cpp ${GEN}/host_bodies.cpp)"""
++# host_bodies forwards to the optional DLL. The static PPC objects already
++# define every __imp__sub_* body, including the originals called by HLE.
++CMAKE_EXE_NEW = """    add_executable(${target} WIN32 ${XEX_RUNTIME_SOURCES} ${XEX_HOST_SOURCES} ${GAME_SOURCES} ${XEX_IMGUI_SOURCES}
++        ${GEN_SOURCES} ${GEN}/image_sha1.cpp)"""
+ CMAKE_GENERATED_OLD = """    set_source_files_properties(${GEN}/host_bodies.cpp ${GEN}/image_sha1.cpp PROPERTIES GENERATED TRUE)"""
+ CMAKE_GENERATED_NEW = """    set_source_files_properties(${GEN}/host_bodies.cpp ${GEN}/image_sha1.cpp ${GEN_SOURCES} PROPERTIES GENERATED TRUE)
+     # The original PPC translation units are compiled into the host EXE using
+@@ -183,7 +187,10 @@ CMAKE_DEPENDENCY_OLD = "    add_dependencies(${target} recompile_${target} compi
+ CMAKE_DEPENDENCY_NEW = "    add_dependencies(${target} recompile_${target})"
+ CMAKE_EXPORTS_OLD = "    set_target_properties(${target} PROPERTIES ENABLE_EXPORTS ON ARCHIVE_OUTPUT_DIRECTORY ${XEX_COMPILER_DIR})"
+ CMAKE_INCLUDE_OLD = "    target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${XEX_SDK_DIR}/runtime ${GEN})"
+-CMAKE_INCLUDE_NEW = CMAKE_INCLUDE_OLD + "\n    target_include_directories(${target} SYSTEM PRIVATE ${XEX_SDK_DIR}/runtime/cpu/freestanding)"
++# Only the -nostdinc PPC units may see the SDK's minimal standard headers.
++# On Windows the target-wide include shadows MSVC's type_traits and limits.
++CMAKE_INCLUDE_PREVIOUS = CMAKE_INCLUDE_OLD + "\n    target_include_directories(${target} SYSTEM PRIVATE ${XEX_SDK_DIR}/runtime/cpu/freestanding)"
++CMAKE_INCLUDE_NEW = CMAKE_INCLUDE_OLD + '\n    set_property(SOURCE ${GEN_SOURCES} APPEND PROPERTY INCLUDE_DIRECTORIES "${XEX_SDK_DIR}/runtime/cpu/freestanding")'
+ CMAKE_DEFINES_OLD = "    target_compile_definitions(${target} PRIVATE UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS IMGUI_IMPL_VULKAN_NO_PROTOTYPES)"
+ CMAKE_DEFINES_NEW = "    target_compile_definitions(${target} PRIVATE UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS IMGUI_IMPL_VULKAN_NO_PROTOTYPES HULK_XEX_STATIC_BUILTIN)"
+ CMAKE_CODELIB_LINK = "    target_link_libraries(${target} PRIVATE ${GEN}/code.lib delayimp)"
+@@ -209,6 +216,14 @@ def patch_header(source: str) -> str:
+                          DISPATCH_HEADER_ACCESSORS_NEW, "dispatch.h image accessors")
+ 
+ def patch_dispatch(source: str) -> str:
++    # Forwarding CRT exports only serve the optional DLL path. An exported
++    # name also makes LLD produce an unwanted import library for the EXE.
++    crt_anchor = "// the C runtime functions the game code DLL calls, passed on to the DLLs that have them"
++    if crt_anchor in source:
++        old = "#ifdef _WIN32\n" + crt_anchor
++        new = "#if defined(_WIN32) && !defined(HULK_XEX_STATIC_BUILTIN)\n" + crt_anchor
++        if new not in source:
++            source = _replace_once(source, old, new, "dispatch.cpp optional CRT forwarders")
+     if "bool LoadBuiltin()" in source:
+         required = (
+             "#if defined(_WIN32) && !defined(HULK_XEX_STATIC_BUILTIN)",
+@@ -278,13 +293,29 @@ def patch_game_code(source: str) -> str:
+     new_function = GAME_CODE_STATIC + body + "#endif\n}"
+     return source[:start] + new_function + source[end + 2:]
+ 
++def undo_static_game_code(source: str) -> str:
++    """Recover the pre-dispatch text for the earlier SDK patch's exact hash check."""
++    source = _replace_once(source, GAME_CODE_HOOK_EXPORTS_NEW,
++                           GAME_CODE_HOOK_EXPORTS_OLD, "static hook export guard")
++    source = _replace_once(source, GAME_CODE_STATIC, GAME_CODE_START,
++                           "static PrepareGameCode prologue")
++    return _replace_once(source, "\n#endif" + GAME_CODE_END, GAME_CODE_END,
++                         "static PrepareGameCode epilogue")
++
++
+ def patch_cmake(source: str) -> str:
+     if "HULK_XEX_STATIC_BUILTIN" in source:
++        if CMAKE_EXE_PREVIOUS in source:
++            source = _replace_once(source, CMAKE_EXE_PREVIOUS, CMAKE_EXE_NEW,
++                                   "remove DLL forwarding bodies from the static target")
++        if CMAKE_INCLUDE_PREVIOUS in source:
++            source = _replace_once(source, CMAKE_INCLUDE_PREVIOUS, CMAKE_INCLUDE_NEW,
++                                   "scope freestanding headers to the generated guest")
+         required = (
+-            "${GEN_SOURCES} ${GEN}/image_sha1.cpp",
++            CMAKE_EXE_NEW,
+             "-march=x86-64-v2",
+             "-mllvm;-inline-threshold=500",
+-            "target_include_directories(${target} SYSTEM PRIVATE ${XEX_SDK_DIR}/runtime/cpu/freestanding)",
++            CMAKE_INCLUDE_NEW,
+             "add_dependencies(${target} recompile_${target})",
+         )
+         if (all(token in source for token in required) and
+diff --git a/xexrecomp_port/tools/test_patch_sdk_static_dispatch.py b/xexrecomp_port/tools/test_patch_sdk_static_dispatch.py
+index 011089f..235bc99 100644
+--- a/xexrecomp_port/tools/test_patch_sdk_static_dispatch.py
++++ b/xexrecomp_port/tools/test_patch_sdk_static_dispatch.py
+@@ -6,6 +6,10 @@ from pathlib import Path
+ SDK_ROOT = Path(sys.argv.pop(1)) if len(sys.argv) > 1 else None
+ 
+ from patch_sdk_static_dispatch import (
++    CMAKE_EXE_NEW,
++    CMAKE_EXE_PREVIOUS,
++    CMAKE_INCLUDE_NEW,
++    CMAKE_INCLUDE_PREVIOUS,
+     patch_boot,
+     patch_cmake,
+     patch_dispatch,
+@@ -13,6 +17,7 @@ from patch_sdk_static_dispatch import (
+     patch_header,
+     patch_ppc_ops,
+     patch_sdk,
++    undo_static_game_code,
+ )
+ 
+ 
+@@ -51,6 +56,8 @@ namespace dispatch {
+ #ifdef _WIN32
+ // the game code DLL and its tables; data comes by name, as the delay loaded imports carry only functions
+ bool Load(const std::filesystem::path& dll) {
++    HMODULE m = LoadLibraryW(dll.c_str());
++    if (!m) return false;
+     g_mappings = reinterpret_cast<const PPCFuncMapping*>(GetProcAddress(m, "PPCFuncMappings"));
+     g_import_list = reinterpret_cast<const PPCImport*>(GetProcAddress(m, "PPCImports"));
+     auto* lo = reinterpret_cast<const uint32_t*>(GetProcAddress(m, "PPCCodeBase"));
+@@ -178,6 +185,22 @@ endfunction()
+ 
+ 
+ class StaticDispatchPatchTests(unittest.TestCase):
++    def test_game_code_wrapper_round_trip(self):
++        wrapped = patch_game_code(GAME_CODE)
++        self.assertEqual(undo_static_game_code(wrapped), GAME_CODE)
++        with self.assertRaises(ValueError):
++            undo_static_game_code(wrapped.replace("dispatch::LoadBuiltin()", "true"))
++
++    def test_pinned_game_code_reconfigure_preserves_both_patches(self):
++        if SDK_ROOT is None:
++            self.skipTest("CMake SDK root argument not provided")
++        from patch_sdk_6534_events import PATCHES, apply
++        path, pin, pairs = next(p for p in PATCHES if p[0] == "runtime/app/game_code.cpp")
++        current = (SDK_ROOT / path).read_text(encoding="utf-8")
++        self.assertEqual(apply(current, pin, pairs), current)
++        with self.assertRaises(ValueError):
++            apply(current + "\n// unexpected SDK change\n", pin, pairs)
++
+     def test_static_dispatch_checks_code_and_image_ranges(self):
+         header = patch_header(HEADER)
+         source = patch_dispatch(DISPATCH)
+@@ -214,6 +237,14 @@ class StaticDispatchPatchTests(unittest.TestCase):
+         self.assertLess(dll_guard, source.index("GetProcAddress"))
+         self.assertGreater(static_guard, source.index("GetProcAddress"))
+ 
++    def test_static_image_excludes_dll_crt_forwarders(self):
++        prefix = ("#ifdef _WIN32\n"
++                  "// the C runtime functions the game code DLL calls, passed on to the DLLs that have them\n"
++                  '#pragma comment(linker, "/EXPORT:memcpy=vcruntime140.memcpy")\n#endif\n')
++        patched = patch_dispatch(prefix + DISPATCH)
++        self.assertTrue(patched.startswith("#if defined(_WIN32) && !defined(HULK_XEX_STATIC_BUILTIN)\n"))
++        self.assertEqual(patch_dispatch(patched), patched)
++
+     def test_boot_rejects_xex_with_different_loaded_image_extent(self):
+         source = patch_boot(BOOT)
+         self.assertIn("dispatch::ImageBase()", source)
+@@ -248,6 +279,13 @@ class StaticDispatchPatchTests(unittest.TestCase):
+ 
+     def test_cmake_links_generated_guest_sources_into_one_executable(self):
+         source = patch_cmake(XEX_CMAKE)
++        target = source.split("add_executable(", 1)[1].split(")", 1)[0]
++        self.assertIn("${GEN_SOURCES}", target)
++        self.assertNotIn("host_bodies.cpp", target)
++        self.assertEqual(patch_cmake(source.replace(CMAKE_EXE_NEW, CMAKE_EXE_PREVIOUS)), source)
++        self.assertIn('set_property(SOURCE ${GEN_SOURCES} APPEND PROPERTY INCLUDE_DIRECTORIES', source)
++        self.assertNotIn('target_include_directories(${target} SYSTEM PRIVATE ${XEX_SDK_DIR}/runtime/cpu/freestanding)', source)
++        self.assertEqual(patch_cmake(source.replace(CMAKE_INCLUDE_NEW, CMAKE_INCLUDE_PREVIOUS)), source)
+         self.assertIn("${GEN_SOURCES} ${GEN}/image_sha1.cpp", source)
+         self.assertIn("HULK_XEX_STATIC_BUILTIN", source)
+         self.assertIn("-mllvm;-inline-threshold=500", source)
+@@ -297,6 +335,20 @@ class StaticDispatchPatchTests(unittest.TestCase):
+         self.assertNotIn("add_library(${target}_code SHARED", after[paths[5]])
+         self.assertNotIn("/delayload:${target}.dll", after[paths[5]])
+ 
++    def test_pinned_boot_reconfigure_preserves_both_patches(self):
++        if SDK_ROOT is None:
++            self.skipTest("CMake SDK root argument not provided")
++        from patch_sdk_6534_saves import patch_boot as patch_save_boot
++        current = (SDK_ROOT / "runtime/kernel/boot.cpp").read_text(encoding="utf-8")
++        self.assertIn("CreateKernelSymbolicLink(", current)
++        self.assertIn("dispatch::ImageEnd()", current)
++        self.assertEqual(patch_save_boot(current), current)
++        self.assertEqual(patch_boot(patch_save_boot(current)), current)
++        with self.assertRaises(ValueError):
++            patch_save_boot(current.replace("dispatch::ImageEnd()", "0u"))
++        with self.assertRaises(ValueError):
++            patch_save_boot(current + "\n// unexpected SDK change\n")
++
+     def test_patch_sdk_updates_all_pinned_boundaries_and_is_idempotent(self):
+         with tempfile.TemporaryDirectory() as td:
+             root = Path(td)

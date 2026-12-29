@@ -42,7 +42,8 @@ if __name__ == '__main__':
     import tempfile
 
     here = Path(__file__).resolve().parent
-    build = here.parents[1] / 'build'
+    from gamma_workspace import build_root
+    build = build_root() / 'build'
     plan = json.loads(sp.check_output(['ninja', '-C', build, '-t', 'compdb', '-x']))
     [unit] = [e for e in plan if 'HulkXexNative.dir/' in e['output']
               and e['output'].endswith('/runtime/xam/xam.cpp.obj')]

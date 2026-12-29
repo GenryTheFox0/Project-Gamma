@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-V1-Full-Setup-1.0.1.exe"><img src="media/beta2/download-en.svg" width="344" alt="Download for Windows"></a><br>
-  <strong>V1.0.1</strong> · Windows x64 · Requires your Xbox 360 copy (USA GameStop)
+  <strong>Full Setup 1.0.1</strong> · Windows x64 · Requires your Xbox 360 copy (USA GameStop)
 </p>
 
 <p align="center">
@@ -21,9 +21,13 @@
   <a href="https://github.com/GenryTheFox0/Project-Gamma/issues/new?template=bug.md">Report a bug</a>
 </p>
 
-**[Final V1 micro-patch · 1.0.1 · 21:9 and 32:9](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-V1-Ultrawide-1.0.1.zip)**
+**[1.0.2 patch · 4:3 fire and smoke · 30.8 MB](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-V1-Particles-1.0.2.zip)** · [Checksums](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/SHA256SUMS-1.0.2.txt)
 
-Close GAMMA, back up the four files listed in the instructions, then extract the ZIP beside Project GAMMA.exe and allow replacement. Choose Fullscreen with the desired desktop resolution or select a supported display mode. The world view expands horizontally. The HUD and map retain their proportions. Internal 3D resolution remains separate.
+New players should run Full Setup 1.0.1 above first. This patch works on 1.0.0 and 1.0.1 and includes the 21:9 and 32:9 update. Close GAMMA and its launcher. Back up **Project GAMMA.exe**, **Gamma/Direct/GAMMA.exe**, **Gamma.version** and **SDK/addresses.bin** if present. Extract the ZIP beside Project GAMMA.exe and allow replacement. Skip the older ultrawide patch after updating.
+
+Fire and smoke are back in the opening factory at 800×600 on DX12, DX11 and Vulkan. Thanks to **R15_Perry** for the test case and the widescreen canvas experiment. If another scene is missing effects, try an internal resolution of 1280×720 or higher.
+
+**[1.0.2 source and SDK](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-V1-Developer-Kit-1.0.2.zip)** · [Build the player from your own default.xex](Port/README.md). The script prepares build.ninja and 128 C++ units locally.
 
 **[F7 — transform into Red Hulk](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-v1.0.0-Crimson-Red-Hulk-F7.zip)** · Optional Crimson mod for Windows 1.0, 98.5 MB.
 

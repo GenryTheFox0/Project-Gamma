@@ -4,7 +4,8 @@ import concurrent.futures as cf
 import hashlib, json, os, subprocess as sp, sys
 
 here = Path(__file__).resolve().parent
-root = here.parents[1]
+from gamma_workspace import build_root
+root = build_root()
 build = root / 'build'
 sdk = build / '_deps/hulk_xex_sdk-src/runtime'
 base = here / 'base'
@@ -438,6 +439,7 @@ def main():
         entry = entries['app/main' if name in ('+photo','+screenshot','+settings','+awards') else 'cpu/dispatch' if name.startswith('+') else name]
         cc = entry['command'].split(' -MD -MT ')[0].split()
         if Path(cc[0]).name.lower() != 'clang++.exe': raise RuntimeError('Expected LLVM compiler')
+        if not any(item.startswith('-march=') for item in cc): cc.append('-march=x86-64-v2')
         output = tmp / (name.replace('/','_').lstrip('+')+'.obj')
         if name in ('+menu','+settings','+pc_host','+awards','gpu/d3d12','game_info','+profiles','+client','gpu/d3d11','gpu/vulkan'): cc.append('-DNOMINMAX')
         if name in ('+movie','+media_sound'): cc+=['-I',str(build/'_deps/ffmpeg-src/include')]
