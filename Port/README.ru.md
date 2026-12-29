@@ -19,21 +19,28 @@ python -B SDK/gamma_mod.py pack MyFirstMod
 
 ## Сборка игры для Windows
 
-Скачай **Developer Kit 1.0.2** или возьми папку **Port** из ветки main. Распакуй комплект в короткий путь без пробелов, например **C:\GammaDev**. Открой PowerShell в **C:\GammaDev\Port**, где лежит **BuildPlayer.ps1**. Для первой сборки нужен интернет.
+Скачай **Developer Kit 1.0.2** или возьми папку **Port** из ветки main. Распакуй комплект в короткий путь, например **C:\GammaDev**. Открой PowerShell в **C:\GammaDev\Port**, где лежит **BuildPlayer.ps1**. Для первой сборки нужен интернет.
 
 Понадобятся Windows x64, Visual Studio Build Tools с компонентами «Разработка классических приложений на C++» и Windows SDK, отдельный LLVM для Windows с clang++ и lld-link, CMake 3.25 или новее, Ninja, Git и Python 3.11 или новее. Целевой процессор должен поддерживать x86-64-v2. Проверь доступность Git, CMake, Ninja и Python в PATH. Скрипт сам ищет Visual Studio и стандартную установку LLVM. Если LLVM установлен в другом месте, укажи путь к его каталогу bin в переменной **GAMMA_LLVM_BIN**.
 
 ### Первый запуск
 
-Укажи путь к **default.xex** из своей копии игры USA GameStop или к папке с этим файлом. Подставь свой путь вместо примера.
+Укажи путь к **default.xex** из своей копии игры или к папке с этим файлом. Подходят диски **USA GameStop** и **Europe** (En, Fr, De, Es, It). Подставь свой путь вместо примера.
 
 ~~~powershell
 .\BuildPlayer.ps1 -Game 'D:\MyGame\default.xex' -Jobs 4
 ~~~
 
-Поддерживаемый файл занимает 17 055 744 байта. Его SHA-256 равен **346a73690303f6633bfdaf9850e78793fe07cdbfb8f849b89fbee320630b11f0**. Скрипт проверяет файл до загрузки зависимостей.
+Оба файла занимают 17 055 744 байта. Скрипт определяет версию по SHA-256 до загрузки зависимостей.
 
-**Где взять build.ninja?** CMake сам создаст его в **out\build**. Скрипт скачает зафиксированные версии [NativePC](https://github.com/AD010/Hulk-NativePC-Source/tree/d6c85d4a291321123245977afc91ab1a3cdcdcd8) и [Xbox360XEXRecomp](https://github.com/TGP482/Xbox360XEXRecomp/tree/f1893f38e089cff4c3e60e44d6e0c8a8f0a0066e), применит **tools/nativepc-v1.patch**, скопирует твой файл и создаст 128 файлов C++ в **out\source\xexrecomp_port\generated\game**. Затем Ninja соберёт базовые модули, а скрипт применит изменения GAMMA. Первая сборка займёт больше времени. Папки **out**, **native/out** и **Candidate** оставь на своём компьютере. В них есть локальные пути и результаты обработки твоей копии игры.
+| Версия | SHA-256 файла default.xex | Папка сборки | Готовая игра |
+|---|---|---|---|
+| USA GameStop | 346a73690303f6633bfdaf9850e78793fe07cdbfb8f849b89fbee320630b11f0 | out | Candidate |
+| Europe | ede8b62b5d4d0357ace2e08caf06a6bd702783d1a9b036bbf405124bd84f3351 | out-eu | Candidate-Europe |
+
+Ниже указаны папки версии USA. Для Europe бери папки из таблицы.
+
+**Где взять build.ninja?** CMake сам создаст его в **out\build**. Скрипт скачает зафиксированные версии [NativePC](https://github.com/AD010/Hulk-NativePC-Source/tree/d6c85d4a291321123245977afc91ab1a3cdcdcd8) и [Xbox360XEXRecomp](https://github.com/TGP482/Xbox360XEXRecomp/tree/f1893f38e089cff4c3e60e44d6e0c8a8f0a0066e), применит **tools/nativepc-v1.patch**, скопирует твой файл и создаст 128 файлов C++ в **out\source\xexrecomp_port\generated\game**. Затем Ninja соберёт базовые модули, а скрипт применит изменения GAMMA. Первая сборка займёт больше времени. Папки **out**, **out-eu**, **native/out**, **Candidate** и **Candidate-Europe** оставь на своём компьютере. В них есть локальные пути и результаты обработки твоей копии игры.
 
 ### После правки кода
 
@@ -51,6 +58,25 @@ python -B SDK/gamma_mod.py pack MyFirstMod
 | Candidate\addresses.bin | SDK\addresses.bin |
 
 Старое имя EXE сохранилось для совместимости со скриптами. Для каждой сборки скрипт заново формирует таблицу SDK из **Candidate\Beta5.map**. Для запуска нужны DLL, подготовленные данные игры и ресурсы интерфейса из V1. Лаунчер и установщик собираются отдельно. В открытом комплекте пропущены значок и часть локализованных строк, поэтому хеш EXE отличается от релизного.
+
+Если подготовлены обе версии, повторная сборка берёт USA. Для другой добавь **-Edition Europe**.
+
+### Версия Europe
+
+В опубликованном установщике 1.0.x и его патчах есть только игра для диска USA. Собери игру из своего диска Europe и добавь её в готовый установщик.
+
+~~~powershell
+.\BuildPlayer.ps1 -Game 'D:\MyGame\default.xex' -Jobs 4
+.\BuildSetup.ps1 -Release .\Project-GAMMA-V1-Full-Setup-1.0.1.exe -Update .\Project-GAMMA-V1-Particles-1.0.2.zip
+~~~
+
+Результат лежит в **Candidate-Europe\Project-GAMMA-Setup.exe**. Установщик сам определяет диск USA GameStop или Europe и ставит подходящую игру. Оставь этот файл у себя: в нём код, собранный из твоего диска.
+
+- Код игры собирается из файла Europe. В **tools/europe_addresses.json** указано, где в нём находятся код и данные версии USA. Проверки хешей всех изменяемых функций сохранены. Адрес без пары останавливает сборку.
+- Сохранения USA и Europe несовместимы, так устроена сама игра. При переносе установщик об этом скажет.
+- Русский перевод подходит только к архивам USA. В версии Europe текст игры будет на английском.
+- Патчи и обновления 1.0.x заменяют игру версией USA. Не ставь их поверх установки Europe.
+- Проверено на GTX 1650 при 1080p с ISO версии Europe: установка, заставки, меню, сохранение, загрузка и начало первой миссии на DirectX 12, DirectX 11 и Vulkan. Город и следующие миссии не проверены.
 
 ### Если сборка остановилась
 

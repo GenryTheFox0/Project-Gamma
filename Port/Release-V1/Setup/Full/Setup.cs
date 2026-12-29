@@ -193,7 +193,7 @@ sealed class GammaSetup:Form {
     }
     static uint Word(byte[] b,int n){return ((uint)b[n]<<24)|((uint)b[n+1]<<16)|((uint)b[n+2]<<8)|b[n+3];}
     internal static void CopyProgress(string path,string file,bool en){
-        string invalid=en?"Select a valid USA HULK.SAV file.":"Выбери исправный HULK.SAV версии USA.";
+        string invalid=en?"Select a valid HULK.SAV file.":"Выбери исправный HULK.SAV.",edition;
         byte[] data;
         using(var input=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read)){
             if(input.Length<64||input.Length>16777216)throw new IOException(invalid);
@@ -201,8 +201,11 @@ sealed class GammaSetup:Form {
             if(data.Length!=input.Length)throw new IOException(invalid);
         }
         uint n=Word(data,4);
-        if(n<12||n>data.Length||((n+31u)&~31u)!=data.Length||Word(data,8)!=0x3e911208u||Word(data,0)!=Crc(data,12,data.Length))
+        if(n<12||n>data.Length||((n+31u)&~31u)!=data.Length||Word(data,0)!=Crc(data,12,data.Length))
             throw new IOException(invalid);
+        if(!Disc.AcceptsSave(path,Word(data,8),out edition))
+            throw new IOException(en?"This save is from another edition of the game. The installed edition is "+edition+".":
+                "Это сохранение из другой версии игры. Установлена версия "+edition+".");
         string root=Path.Combine(path,"Gamma"),saves=Path.Combine(root,"Saves");
         string occupied=en?"This profile already has data. Nothing was replaced.":"В профиле уже есть данные. Ничего не заменено.";
         if(!File.Exists(Path.Combine(root,@"Direct\GAMMA.exe"))||(File.GetAttributes(root)&FileAttributes.ReparsePoint)!=0)
@@ -381,8 +384,8 @@ sealed class GammaSetup:Form {
         }else{
             Label(dragging?T("Отпусти, чтобы выбрать игру","Release to select the game"):
                 T("Перетащи сюда игру или папку Beta 3","Drop the game or your Beta 3 folder here"),555,120,556,37,23,white,true);
-            Label(T("Папка, ISO, XISO или ZIP   ·   Xbox 360 USA GameStop",
-                    "Folder, ISO, XISO or ZIP   ·   Xbox 360 USA GameStop"),556,158,550,24,16,dim);
+            Label(T("Папка, ISO, XISO или ZIP   ·   Xbox 360 "+Disc.Supported,
+                    "Folder, ISO, XISO or ZIP   ·   Xbox 360 "+Disc.Supported),556,158,550,24,16,dim);
         }
         Button(4,555,199,175,46,T("Выбрать файл","Choose file"));
         Button(5,742,199,178,46,T("Выбрать папку","Choose folder"));

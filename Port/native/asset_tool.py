@@ -1,14 +1,19 @@
 """Build the offline data preparation helper, never linked into the PC player."""
 import subprocess as sp
 from pathlib import Path
+from gamma_workspace import build_root
+import gamma_edition as edition
 here=Path(__file__).parent.resolve()
-build=here.parents[1]/'build'
+root=build_root()
+build=root/'build'
 sdk=build/'_deps/hulk_xex_sdk-src/runtime'
 objs=build/'CMakeFiles/HulkXexNative.dir/_deps/hulk_xex_sdk-src/runtime'
 out=here/'out'
+# Each edition needs its own importer in the setup.
+name='PrepareAssets-Europe' if edition.EUROPE else 'PrepareAssets'
 def generate():
     data=(here/'pcdata.inc').read_text(encoding="utf-8")
-    sig=(here/'pcdata.sha256').read_text().strip()
+    sig=(here/edition.PROFILE['pack']).read_text().strip()
     if len(sig)!=64:raise RuntimeError('No verified PC pack digest')
     const=data[data.index('namespace gamma_data {'):data.index('static bool mounted=')]
     body=data[data.index('std::string hash('):data.index('bool importTitle(')]
@@ -27,7 +32,7 @@ def generate():
     if(!f||f.tellg()!=17055744)return 2;
     Bytes raw(17055744);f.seekg(0);
     if(!f.read((char*)raw.data(),raw.size())||
-       hash(raw)!="346a73690303f6633bfdaf9850e78793fe07cdbfb8f849b89fbee320630b11f0")return 3;
+       hash(raw)!="GAMMA_TITLE_DIGEST")return 3;
     xex::Image image;std::string error;Bytes blob;
     if(!image.Load(raw,error)||!encode(image,blob)||hash(blob)!=expected)return 4;
     HANDLE h=CreateFileW(output.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
@@ -40,12 +45,18 @@ def generate():
 int wmain(int argc,wchar_t**argv){
     try{return argc==3?gamma_data::prepare(argv[1],argv[2]):1;}catch(...){return 9;}
 }
-''').replace('GAMMA_PACKAGE_DIGEST',sig)
+''').replace('GAMMA_PACKAGE_DIGEST',sig).replace('GAMMA_TITLE_DIGEST',edition.PROFILE['xex'])
 def compile():
-    source=out/'PrepareAssets.cpp'
+    out.mkdir(exist_ok=True)
+    source=out/(name+'.cpp')
     source.write_text(generate(),encoding='utf-8')
+    folders=[here/'base',here]
+    if edition.EUROPE:
+        stage=edition.Stage(root,out)
+        source=stage.source(source)
+        folders=[stage.include(p) for p in folders]
     args=['clang++.exe','-std=c++20','-O2','-fuse-ld=lld','-D_DLL','-D_MT','-Xclang','--dependent-lib=msvcrt',
-          '-I',str(sdk),'-I',str(here/'base'),'-I',str(here),str(source),
-          str(objs/'xex/xex.cpp.obj'),str(objs/'xex/lzx.cpp.obj'),'-lbcrypt','-o',str(out/'PrepareAssets.exe')]
+          '-I',str(sdk),*(part for p in folders for part in ('-I',str(p))),str(source),
+          str(objs/'xex/xex.cpp.obj'),str(objs/'xex/lzx.cpp.obj'),'-lbcrypt','-o',str(out/(name+'.exe'))]
     sp.run(args,cwd=out,check=True)
 if __name__=='__main__':compile()

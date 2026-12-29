@@ -72,7 +72,10 @@ void Init() {
         return std::clamp(int(GetPrivateProfileIntW(L"PC",name,def,Profile())),lo,hi);
     };
     const int gameLang=get(L"GameLanguage",get(L"Russian",1),0,2);
-    bool ru=gameLang==1;
+    // The Russian text patch only fits the USA archives. A Europe installation has no translated copy.
+    const bool noRussian=gamma_paths::installed() && !std::filesystem::exists(gamma_paths::home()/L"RU_Game");
+    if(gameLang==1 && noRussian)LOGR("GAMMA PC: no Russian game data, using English");
+    bool ru=gameLang==1 && !noRussian;
     _putenv_s("GAMMA_ENGLISH",ru?"":"1");
     auto& s=app::Get();
     s.language=gameLang==2?app::kFrench:app::kEnglish;

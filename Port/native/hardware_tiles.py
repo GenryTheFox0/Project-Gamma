@@ -18,7 +18,7 @@ def check():
     from PIL import Image
 
     here = Path(__file__).resolve().parent
-    from gamma_workspace import build_root
+    from gamma_workspace import arguments, build_root
     build = build_root() / 'build'
     sdk = build / '_deps/hulk_xex_sdk-src/runtime'
     catalogue = here.parent / 'QA/Awards/catalogue.xdbf'
@@ -30,7 +30,7 @@ def check():
     plan = json.loads(sp.check_output(['ninja', '-C', build, '-t', 'compdb', '-x']))
     entry = next(c for c in plan if 'HulkXexNative.dir/' in c['output']
                  and c['output'].endswith('/runtime/cpu/dispatch.cpp.obj'))
-    cc = entry['command'].split(' -MD -MT ')[0].split()
+    cc = arguments(entry['command'].split(' -MD -MT ')[0])
     with tempfile.TemporaryDirectory(prefix='GammaTileTest-') as name:
         tmp = Path(name)
         from award_store import standalone

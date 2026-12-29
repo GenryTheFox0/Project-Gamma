@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-V1-Full-Setup-1.0.1.exe"><img src="media/beta2/download-ru.svg" width="344" alt="Скачать для Windows"></a><br>
-  <strong>Установщик 1.0.1</strong> · Windows x64 · Нужна своя копия игры для Xbox 360 (USA GameStop)
+  <strong>Установщик 1.0.1</strong> · Windows x64 · Нужна своя копия игры для Xbox 360 (USA GameStop или <a href="Port/README.ru.md#версия-europe">Europe из исходников</a>)
 </p>
 
 <p align="center">
@@ -55,7 +55,7 @@
 
 **Известная проблема.** При внутреннем разрешении ниже 720p эффекты частиц могут исчезать. Рекомендуем выбрать 1280×720 или выше.
 
-1. **[Скачай установщик](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-V1-Full-Setup-1.0.1.exe)**. Перетащи в него **папку установленной Beta 3** или свою копию Xbox 360 **USA GameStop**. Подойдут папка игры, `default.xex`, ISO, XISO или ZIP с одной игрой.
+1. **[Скачай установщик](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-V1-Full-Setup-1.0.1.exe)**. Перетащи в него **папку установленной Beta 3** или свою копию Xbox 360 **USA GameStop**. Подойдут папка игры, `default.xex`, ISO, XISO или ZIP с одной игрой. Опубликованный установщик пока не поддерживает диск **Europe**. [Как собрать установщик с поддержкой Europe](Port/README.ru.md#версия-europe).
 2. Укажи **новую пустую папку**, выбери язык и нажми **«Установить»**. Старая установка останется на месте. На одном диске установщик может использовать общие неизменяемые файлы.
 3. **Хочешь продолжить со своего места?** Заранее сделай копию `Gamma\Saves`. На последнем экране до запуска нажми **«Перенести сохранение»** и выбери файл `Gamma\Saves\HULK.SAV\HULK.SAV` из старой папки. Для переноса нужен пустой профиль.
 4. Нажми **«Играть»**. Для прохождения начни с DirectX 12, 1080p и лимита 60 кадров/с. При первом запуске игра готовит шейдеры.

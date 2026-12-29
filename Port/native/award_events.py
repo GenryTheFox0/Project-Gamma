@@ -159,14 +159,14 @@ def check():
     import tempfile
     from award_store import standalone
     here = Path(__file__).resolve().parent
-    from gamma_workspace import build_root
+    from gamma_workspace import arguments, build_root
     build = build_root() / 'build'
     sdk = build / '_deps/hulk_xex_sdk-src/runtime'
     game = build_root() / 'source/xexrecomp_port/generated/game'
     plan = json.loads(sp.check_output(['ninja', '-C', build, '-t', 'compdb', '-x']))
     unit = next(e for e in plan if 'HulkXexNative.dir/' in e['output']
                 and e['output'].endswith('/runtime/xam/xam.cpp.obj'))
-    cc = unit['command'].split(' -MD -MT ')[0].split()
+    cc = arguments(unit['command'].split(' -MD -MT ')[0])
     cc += ['-I', str(here), '-I', str(here/'base'), '-I', str(here/'ui'), '-I', str(sdk/'xam')]
     def source(path):
         return path.read_text(encoding='utf-8-sig')

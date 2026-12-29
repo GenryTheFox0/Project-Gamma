@@ -8,6 +8,7 @@ from collections import Counter
 import json
 import re
 from desktop_sync import INDEX
+from gamma_edition import PROFILE
 
 DIRECT={
     111:'LocalSignIn',123:'LocalStorage',
@@ -80,7 +81,7 @@ def apply(here,root,sdk,jobs,source,put,one):
         preamble+='\n'.join('extern "C" void GammaApi_'+n+'(PPCContext&,uint8_t*);' for n in sorted(used))
         jobs[key]=put(f'linked_unit_{i}.cpp',preamble+'\n'+unit)
         units+=1
-    if sum(hits.values())!=968 or units!=20:
+    if (sum(hits.values()),units)!=(PROFILE['service_sites'],PROFILE['service_units']):
         raise ValueError(f'Unexpected title service sites {sum(hits.values())} in {units} units')
 
     dispatch=source(jobs['cpu/dispatch'])

@@ -4,7 +4,8 @@ import concurrent.futures as cf
 import hashlib, json, os, subprocess as sp, sys
 
 here = Path(__file__).resolve().parent
-from gamma_workspace import build_root
+from gamma_workspace import arguments, build_root
+import gamma_edition as edition
 root = build_root()
 build = root / 'build'
 sdk = build / '_deps/hulk_xex_sdk-src/runtime'
@@ -400,6 +401,7 @@ extern "C" void GammaTraceQ15(unsigned pc, const int* words, unsigned type){
     }
 
 def main():
+    stage = edition.Stage(root, tmp) if edition.EUROPE else None
     plan = json.loads(sp.check_output(['ninja', '-C', build, '-t', 'compdb', '-x']))
     entries = {item['output'].split('/runtime/')[-1].removesuffix('.cpp.obj'):item for item in plan
                if 'HulkXexNative.dir/' in item['output'] and '/runtime/' in item['output']}
@@ -437,16 +439,20 @@ def main():
     def compile_one(pair):
         name, file = pair
         entry = entries['app/main' if name in ('+photo','+screenshot','+settings','+awards') else 'cpu/dispatch' if name.startswith('+') else name]
-        cc = entry['command'].split(' -MD -MT ')[0].split()
+        cc = arguments(entry['command'].split(' -MD -MT ')[0])
         if Path(cc[0]).name.lower() != 'clang++.exe': raise RuntimeError('Expected LLVM compiler')
         if not any(item.startswith('-march=') for item in cc): cc.append('-march=x86-64-v2')
         output = tmp / (name.replace('/','_').lstrip('+')+'.obj')
         if name in ('+menu','+settings','+pc_host','+awards','gpu/d3d12','game_info','+profiles','+client','gpu/d3d11','gpu/vulkan'): cc.append('-DNOMINMAX')
         if name in ('+movie','+media_sound'): cc+=['-I',str(build/'_deps/ffmpeg-src/include')]
-        args = cc + ['-I', str(base), '-I', str(here), '-I', str(here/'ui'), '-I', str(base/'ui'), '-I', str(base/'mods'), '-I', str(sdk if name=='audio/xaudio2' else (sdk/name).parent),
+        folders = [base, here, here/'ui', base/'ui', base/'mods']
+        if stage:
+            file = stage.source(file)
+            folders = [stage.include(p) for p in folders]
+        args = cc + [part for p in folders for part in ('-I', str(p))] + ['-I', str(sdk if name=='audio/xaudio2' else (sdk/name).parent),
                      '-c', str(file), '-o', str(output)]
         stamp = output.with_suffix('.sha256')
-        key = hashlib.sha256((repr(args) + digest(file) + (digest(here/'voice_ranges.hpp') if name=='audio/xma' else '') + (digest(here/'pc_stream.hpp') if name in ('kernel/files','+media_sound') else '') + (digest(here/'title_descriptor.hpp') if name.startswith(('kernel/','xam/')) else '') + (digest(here/'pc_locks.hpp') if name in ('+win_platform','+client') else '') + (digest(here/'media_tick.inc')+digest(here/'media_video.hpp') if name=='+movie' else '') + ''.join(digest(p) for d in (here,here/'coop',here/'ui') for p in sorted(d.glob('*.h')) if p.name!='image_symbols.h' and not name.startswith('ppc') and (p.name!='awards_strings.h' or name=='+awards')) + ''.join(digest(p) for d in ((here/'ui',base/'ui') if name in ('+menu','+pc_host','game_info','gpu/d3d12','kernel/files','app/game_files') else (base,))
+        key = hashlib.sha256((repr(args) + digest(file) + (digest(here.parent/'tools/europe_addresses.json') if stage else '') + (digest(here/'voice_ranges.hpp') if name=='audio/xma' else '') + (digest(here/'pc_stream.hpp') if name in ('kernel/files','+media_sound') else '') + (digest(here/'title_descriptor.hpp') if name.startswith(('kernel/','xam/')) else '') + (digest(here/'pc_locks.hpp') if name in ('+win_platform','+client') else '') + (digest(here/'media_tick.inc')+digest(here/'media_video.hpp') if name=='+movie' else '') + ''.join(digest(p) for d in (here,here/'coop',here/'ui') for p in sorted(d.glob('*.h')) if p.name!='image_symbols.h' and not name.startswith('ppc') and (p.name!='awards_strings.h' or name=='+awards')) + ''.join(digest(p) for d in ((here/'ui',base/'ui') if name in ('+menu','+pc_host','game_info','gpu/d3d12','kernel/files','app/game_files') else (base,))
                                         for p in sorted(d.glob('*')) if p.suffix in ('.h','.hpp','.inc','.inl') and d!=here)).encode()).hexdigest()
         if not output.exists() or not stamp.exists() or stamp.read_text() != key or '--clean' in sys.argv:
             print('CC',name,flush=True)
@@ -455,7 +461,7 @@ def main():
         return name,output
     with cf.ThreadPoolExecutor(4) as pool:
         compiled = list(pool.map(compile_one, jobs.items()))
-    args = link['command'].split(' && ')[1].split()
+    args = arguments(link['command'].split(' && ')[1])
     # Original-image import and runtime code generation are not in the player.
     for key in ('app/game_files','app/game_code','xex/xex','xex/lzx'):
         args.remove(entries[key]['output'])

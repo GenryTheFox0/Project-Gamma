@@ -83,13 +83,13 @@ def check():
     import tempfile
 
     here = Path(__file__).resolve().parent
-    from gamma_workspace import build_root
+    from gamma_workspace import arguments, build_root
     build = build_root() / 'build'
     sdk = build/'_deps/hulk_xex_sdk-src/runtime'
     plan = json.loads(sp.check_output(['ninja', '-C', build, '-t', 'compdb', '-x']))
     unit = next(e for e in plan if 'HulkXexNative.dir/' in e['output']
                 and e['output'].endswith('/runtime/xam/achievements.cpp.obj'))
-    cc = unit['command'].split(' -MD -MT ')[0].split()
+    cc = arguments(unit['command'].split(' -MD -MT ')[0])
     cc += ['-I', str(here), '-I', str(here/'ui'), '-I', str(here/'base'), '-I', str(sdk/'xam')]
     data = (here.parent/'QA/Awards/catalogue.xdbf').read_bytes()
     if hashlib.sha256(data).hexdigest() != 'd28aab618d444b6dcbc8dfe100145e710cf1b613d2b6cfd6597baf8aa3209b3a':

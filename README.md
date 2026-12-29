@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-V1-Full-Setup-1.0.1.exe"><img src="media/beta2/download-en.svg" width="344" alt="Download for Windows"></a><br>
-  <strong>Full Setup 1.0.1</strong> · Windows x64 · Requires your Xbox 360 copy (USA GameStop)
+  <strong>Full Setup 1.0.1</strong> · Windows x64 · Requires your Xbox 360 copy (USA GameStop, or <a href="Port/README.md#europe-edition">Europe from source</a>)
 </p>
 
 <p align="center">
@@ -55,7 +55,7 @@ Press **F4** at the top of a jump, fly between the buildings, frame a shot and p
 
 **Known issue:** Particle effects may disappear at internal resolutions below 720p. For the best experience, use 1280×720 or higher.
 
-1. **[Download Setup](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-V1-Full-Setup-1.0.1.exe)**. Drag in your **installed Beta 3 folder** or your own Xbox 360 **USA GameStop** copy. A game folder, `default.xex`, ISO, XISO or a ZIP with one game works.
+1. **[Download Setup](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-V1-Full-Setup-1.0.1.exe)**. Drag in your **installed Beta 3 folder** or your own Xbox 360 **USA GameStop** copy. A game folder, `default.xex`, ISO, XISO or a ZIP with one game works. The published Setup does not support the **Europe** disc yet. [Build a Setup that does](Port/README.md#europe-edition).
 2. Select a **new empty folder**, choose the language and click **Install**. Your old installation stays in place. Setup can reuse unchanged data on the same drive.
 3. **Keeping your progress?** Back up `Gamma\Saves` first. On the last Setup screen, click **Import save** before playing and select the file `Gamma\Saves\HULK.SAV\HULK.SAV` from your old installation. It needs an empty profile.
 4. Click **Play**. For the campaign, start with DirectX 12, 1080p and a 60 FPS cap. The first launch prepares shaders.

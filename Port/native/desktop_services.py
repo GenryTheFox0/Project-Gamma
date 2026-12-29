@@ -42,12 +42,12 @@ if __name__ == '__main__':
     import tempfile
 
     here = Path(__file__).resolve().parent
-    from gamma_workspace import build_root
+    from gamma_workspace import arguments, build_root
     build = build_root() / 'build'
     plan = json.loads(sp.check_output(['ninja', '-C', build, '-t', 'compdb', '-x']))
     [unit] = [e for e in plan if 'HulkXexNative.dir/' in e['output']
               and e['output'].endswith('/runtime/xam/xam.cpp.obj')]
-    cc = unit['command'].split(' -MD -MT ')[0].split() + ['-I', str(here)]
+    cc = arguments(unit['command'].split(' -MD -MT ')[0]) + ['-I', str(here)]
     sdk = Path(unit['file']).read_text(encoding='utf-8-sig')
     code = (here / 'desktop_services_test.cpp').read_text(encoding='utf-8-sig')
     code += '\n' + sdk[sdk.index('namespace xam {'):sdk.index('uint32_t NewEnumerator(')] + '\n}\n'

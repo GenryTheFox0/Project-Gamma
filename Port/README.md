@@ -2,7 +2,7 @@
 
 Windows port source, build adapters and Mod SDK for 1.0.2. Internal filenames retain some older version numbers. For modding, start with the examples below.
 
-[Build the Windows player](#build-the-windows-player) · [Русский](README.ru.md)
+[Build the Windows player](#build-the-windows-player) · [Europe edition](#europe-edition) · [Русский](README.ru.md)
 
 ## Try the SDK
 
@@ -19,21 +19,28 @@ The checks verify SHA256SUMS.txt before running synthetic SDK tests and a mod ro
 
 ## Build the Windows player
 
-Start with the **1.0.2 Developer Kit** or the **Port** folder on the main branch. Extract into a short path without spaces, such as **C:\GammaDev**. Open PowerShell in **C:\GammaDev\Port**, where you can see **BuildPlayer.ps1**. The first run downloads the pinned build sources. Use a separate working copy of GAMMA for playtesting.
+Start with the **1.0.2 Developer Kit** or the **Port** folder on the main branch. Extract into a short path, such as **C:\GammaDev**. Open PowerShell in **C:\GammaDev\Port**, where you can see **BuildPlayer.ps1**. The first run downloads the pinned build sources. Use a separate working copy of GAMMA for playtesting.
 
 You need Windows x64, Visual Studio Build Tools with **Desktop development with C++** and a Windows SDK, standalone LLVM for Windows with clang++ and lld-link, CMake 3.25+, Ninja, Git and Python 3.11+. The target CPU is x86-64-v2. Make Git, CMake, Ninja and Python available on PATH. The script locates Visual Studio and the default LLVM install. For another LLVM location set **GAMMA_LLVM_BIN** to its bin directory.
 
 ### First build
 
-Use your own original **USA GameStop default.xex**. The input must be an extracted file or the folder directly containing it. Replace the example path below.
+Use your own original **default.xex** from the **USA GameStop** or the **Europe** (En, Fr, De, Es, It) disc. The input must be an extracted file or the folder directly containing it. Replace the example path below.
 
 ~~~powershell
 .\BuildPlayer.ps1 -Game 'D:\MyGame\default.xex' -Jobs 4
 ~~~
 
-The supported file is 17,055,744 bytes. You can compare its SHA-256 with **346a73690303f6633bfdaf9850e78793fe07cdbfb8f849b89fbee320630b11f0** using Get-FileHash. The script checks this before downloading anything.
+Both files are 17,055,744 bytes. The script recognises the edition by SHA-256 before downloading anything. You can compare the value yourself with Get-FileHash.
 
-**Where is build.ninja?** CMake creates it under **out\build** on your computer. The preparation step fetches [NativePC](https://github.com/AD010/Hulk-NativePC-Source/tree/d6c85d4a291321123245977afc91ab1a3cdcdcd8) and [Xbox360XEXRecomp](https://github.com/TGP482/Xbox360XEXRecomp/tree/f1893f38e089cff4c3e60e44d6e0c8a8f0a0066e), applies **tools/nativepc-v1.patch**, stages a copy of your input and generates 128 C++ units under **out\source\xexrecomp_port\generated\game**. Ninja builds the base objects before GAMMA compiles its own changes. The first run takes longer than subsequent builds. Keep **out**, **native/out** and **Candidate** private. Local build plans contain machine-specific paths.
+| Edition | SHA-256 of default.xex | Build folder | Player output |
+|---|---|---|---|
+| USA GameStop | 346a73690303f6633bfdaf9850e78793fe07cdbfb8f849b89fbee320630b11f0 | out | Candidate |
+| Europe | ede8b62b5d4d0357ace2e08caf06a6bd702783d1a9b036bbf405124bd84f3351 | out-eu | Candidate-Europe |
+
+Paths below name the USA folders. For Europe use the folders from the table.
+
+**Where is build.ninja?** CMake creates it under **out\build** on your computer. The preparation step fetches [NativePC](https://github.com/AD010/Hulk-NativePC-Source/tree/d6c85d4a291321123245977afc91ab1a3cdcdcd8) and [Xbox360XEXRecomp](https://github.com/TGP482/Xbox360XEXRecomp/tree/f1893f38e089cff4c3e60e44d6e0c8a8f0a0066e), applies **tools/nativepc-v1.patch**, stages a copy of your input and generates 128 C++ units under **out\source\xexrecomp_port\generated\game**. Ninja builds the base objects before GAMMA compiles its own changes. The first run takes longer than subsequent builds. Keep **out**, **out-eu**, **native/out**, **Candidate** and **Candidate-Europe** private. Local build plans contain machine-specific paths.
 
 ### Rebuild and test
 
@@ -52,11 +59,30 @@ The two outputs below form a pair. Back up the originals and close the test copy
 
 The internal EXE name is historical. Each link also produces **Candidate\Beta5.map**. The script exports the matching SDK table automatically. You still need the V1 installation's DLLs, prepared game data and UI resources. The player build does not package the installer or launcher. The public build omits the private icon and certain localised strings, so its hash differs from the release EXE.
 
+If both editions are prepared, a rebuild uses USA. Add **-Edition Europe** to choose the other one.
+
+### Europe edition
+
+The published 1.0.x setup and its patches contain only the USA player, so that setup rejects a Europe disc. Build the Europe player from your own disc, then add it to the released setup.
+
+~~~powershell
+.\BuildPlayer.ps1 -Game 'D:\MyGame\default.xex' -Jobs 4
+.\BuildSetup.ps1 -Release .\Project-GAMMA-V1-Full-Setup-1.0.1.exe -Update .\Project-GAMMA-V1-Particles-1.0.2.zip
+~~~
+
+The result is **Candidate-Europe\Project-GAMMA-Setup.exe**. It recognises a USA GameStop or a Europe folder, ISO, XISO or ZIP and installs the matching player. Keep it private, because it contains code compiled from your disc.
+
+- The game code is compiled from the Europe executable. **tools/europe_addresses.json** lists where USA code and data sit in it. The adapters read a USA view of the generated code, so their pinned hashes still check every function they change. An address without a match stops the build.
+- Saves belong to one edition, because the game rejects the other build's saves. Setup explains this when you import one.
+- The Russian text patch only fits the USA archives. A Europe installation uses the disc's English text and offers no Russian game text.
+- The 1.0.x patches and updates replace the player with the USA one. Do not install them over a Europe installation.
+- Tested on a GTX 1650 at 1080p with a Europe ISO: import, intro movies, menus, saving, reloading and the start of the first mission on DirectX 12, DirectX 11 and Vulkan. The city and later missions are untested.
+
 ### Checks and recovery
 
 - For a stopped download or missing objects, repeat the first command. To rebuild only the base, use **.\PrepareBuild.ps1 -Game 'D:\MyGame\default.xex' -Jobs 4**. Reduce **-Jobs** to 2 on low-memory machines.
 - If an existing checkout or CMake cache is rejected, make a fresh folder. Keep your edited files. A previously prepared sibling **source** and **build** pair is recognised outside a Git checkout if there is no **out** directory.
-- Check the snapshot before edits. During development use **--build-inputs** to check only your own Ninja workspace. The particle test compiles the guard used by the three renderers and needs a C++ developer shell.
+- Check the snapshot before edits. During development use **--build-inputs** to check only your own Ninja workspace. The particle test compiles the guard used by the three renderers and needs a C++ developer shell. Run **py -3 -B native/gamma_edition_test.py** after changing the Europe address handling.
 
 ~~~powershell
 py -3 -B tools/check_sources.py --workspace .\out --build-inputs
@@ -79,7 +105,7 @@ R15_Perry provided the reproduction and the original canvas experiment. The game
 - Review third-party terms in **licenses/** and applicable upstream notices before distribution. This snapshot does not assign a new license to contributors' work.
 
 
-**Release-V1/Setup** contains V1-specific installer and launcher source. Packaging additionally requires the original local Beta 4 baseline manifest and package, matched player, import review, art, frontend workspaces and private runtime staging. The historical release check pins a specific build.
+**Release-V1/Setup** contains V1-specific installer and launcher source. A full release additionally requires the original local Beta 4 baseline manifest and package, matched player, import review, art, frontend workspaces and private runtime staging. The historical release check pins a specific build.
 
 ## Motion and controls
 

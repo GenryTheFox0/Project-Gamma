@@ -4,6 +4,7 @@ Only touches the already-created overlay for files and the normal 64-byte
 visual builder in ppc49. No archive writes or extra resource requests.
 """
 from next.city_fix import pin
+from gamma_edition import EUROPE
 
 PINS={
     2:{
@@ -20,6 +21,12 @@ PINS={
         '826FBF18':'1a6ec126f13bf20abea56001b467252ab602e71878119605b129b8a08f4889ab',
     }
 }
+# The Europe disc has its own versions of the breakable's constructor and setup. Both were compared by hand with the
+# hook below: same vtable (+0), stage (+226), display (+232) and far limit fields.
+EUROPE_PINS={
+    '821EFCE0':'6ed209e63ae9890b2a42a1bb450957493417b56c879c429ce009758ed3a2a60e',
+    '821F2370':'4df67d0a917970e7b8e77472e86a7adfd0d8cbbc7abbe32eca70f62cf5c2c180',
+}
 def implementation(here,source,one):
     p=here/'next'
     return one(source(p/'street_props.inc'),'#include "street_props_models.inc"',
@@ -33,6 +40,7 @@ def adapt(here,root,jobs,source,put,one):
     for index,entries in PINS.items():
         unit=source(jobs.get(f'ppc{index}',tree/f'ppc_recomp.{index}.cpp'))
         for address,expected in entries.items():
+            if EUROPE:expected=EUROPE_PINS.get(address,expected)
             pin(unit,f'PPC_FUNC(__imp__sub_{address}) {{',expected)
         if index==49: display=unit
     anchor='#include "ppc_recomp_shared.h"'

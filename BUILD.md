@@ -4,7 +4,7 @@
 
 This is the Windows frontend, offline importer, updater and renderer patch for an existing local recompilation. It does not contain a game executable, original archives, a disc image or generated PowerPC sources. The runtime patch targets the exact ReXGlue revision listed below.
 
-The Europe target and the display and asset tools below are for this experimental Beta 1 source tree. The published Beta 4 player uses a different runtime.
+The Europe target and the display and asset tools below are for this experimental Beta 1 source tree. The V1 player uses a different runtime with [its own Europe build](Port/README.md#europe-edition).
 
 ## Native build
 

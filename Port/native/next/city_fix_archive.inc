@@ -75,7 +75,8 @@ inline std::unique_ptr<Archive> prepare(const std::string& path,const gamma_file
     };
     auto value=[&](uint32_t offset,float f){return !std::memcmp(data.data()+offset,bytes(f).data(),4);};
     if(levels){
-        for(uint32_t start:{1373088u,1372596u}){
+        // Offsets in the USA, translated and Europe archives.
+        for(uint32_t start:{1373088u,1372596u,1372796u}){
             if(!match(start,7804,0x91814db56ecea4d9ull))continue;
             if(!value(0x168,50)||!value(0x1b4,2000)||std::memcmp(data.data()+0x1d9f,"The City",9))break;
             witnesses.fetch_or(levelSource,std::memory_order_relaxed);

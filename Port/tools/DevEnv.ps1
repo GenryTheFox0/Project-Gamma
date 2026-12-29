@@ -18,7 +18,7 @@ foreach($cmd in @('py.exe','python.exe','python3.exe')){
     if(!$found -or $found.Source -match '\\Microsoft\\WindowsApps\\'){continue}
     $flags=@()
     if($cmd -eq 'py.exe'){$flags=@('-3')}
-    $path=& $found.Source @flags -c 'import sys; print(sys.executable if sys.version_info >= (3,11) else "")'
+    $path=& $found.Source @flags -c "import sys; print(sys.executable if sys.version_info >= (3,11) else '')"
     if($LASTEXITCODE -eq 0 -and $path -and (Test-Path -LiteralPath $path)){$gammaPython=$path;break}
 }
 if(!$gammaPython){throw 'Python 3.11 or newer is required for tomllib and hashlib.file_digest.'}

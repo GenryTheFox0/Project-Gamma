@@ -1,6 +1,7 @@
 """Emit x64 dispatch sites, preserving only externally visible address tags."""
 from pathlib import Path
 import re
+from gamma_edition import PROFILE
 CALL=re.compile(r'ppc_call\(ctx, base, (uint32_t\(ctr\)|t), 0x82110000u, 3401238\)')
 def adapt(here,root,jobs,source,put,one):
     # All generated indirect call sites consume the same verified USA range.
@@ -54,7 +55,7 @@ namespace {''')
     gamma_entry::install(0x8287C800u,folded_8287C800);
     gamma_entry::install(0x8287CDF0u,folded_8287CDF0);
     const auto linked=gamma_entry::linkEdges(gamma_data::NativeTarget);
-    if(linked!=32657){
+    if(linked!='''+str(PROFILE['jumps'])+'''){
         LOGE("PC invalid jump targets");std::abort();
     }
     gamma_data::ReleaseJumpInput();
