@@ -13,9 +13,9 @@ if not exist "%compiler%" (
   if "%~1"=="" pause
   exit /b 3
 )
-"%compiler%" /nologo /optimize+ /target:winexe /platform:x64 /codepage:65001 /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:System.Core.dll "/resource:..\Assets\GS06Exo2BlackItalic.ttf,Display" "/out:%target%" Library.cs Studio.cs
+"%compiler%" /nologo /optimize+ /target:winexe /platform:x64 /codepage:65001 /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:System.Core.dll "/resource:GS06Exo2BlackItalic.ttf,Display" "/out:%target%" Library.cs Studio.cs
 if errorlevel 1 (
-  echo Build failed. Extract the whole project ZIP, including Assets.
+  echo Build failed. Extract the whole project ZIP.
   if "%~1"=="" pause
   exit /b 4
 )

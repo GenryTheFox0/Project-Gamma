@@ -1,7 +1,7 @@
 """Write a Disc.manifest (SHA-256, size and path per file) from an Xbox 360 disc image.
 
-Input: an ISO or XISO, opened read-only. Output: a manifest for Source/.
-Run: python scripts/make_disc_manifest.py <image.iso> <output.manifest>
+Input: an ISO or XISO, opened read-only. Output: a manifest for Release-V1/Setup/Full/.
+Run from Port: python tools/make_disc_manifest.py <image.iso> <output.manifest>
 """
 import hashlib
 import struct

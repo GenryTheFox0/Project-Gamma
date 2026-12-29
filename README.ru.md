@@ -33,7 +33,7 @@
 
 **Моды → Gamma Studio → Установить ZIP**. В игре нажми F7, дождись окончания превращения и нажми ещё раз для возврата. [Подробная инструкция](https://github.com/GenryTheFox0/Project-Gamma/wiki/Controls-RU).
 
-**[Что изменилось в 1.0](V1.ru.md) · [Моё письмо игрокам](THANK-YOU.ru.md) · [Исходники порта](Port/README.ru.md) · [SDK](SDK/Guide.ru.md)**
+**[Что изменилось в 1.0](V1.ru.md) · [Моё письмо игрокам](THANK-YOU.ru.md) · [Исходники порта](Port/README.ru.md) · [SDK](Port/SDK/Guide.ru.md)**
 
 В лаунчере открой **Моды → HD-текстуры**, чтобы установить или отключить дополнительный набор. F8 заряжает прыжок, F9 выполняет серию атак. Пакеты для фан-патчей и отдельная декомпиляция доступны [на странице версии 1.0](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v1.0.0).
 
@@ -146,11 +146,11 @@
 <details>
 <summary><strong>Инструменты для авторов модов</strong></summary>
 
-**[Как сделать первый мод](SDK/Guide.ru.md)** · [English guide](SDK/Guide.md) · [Исходники SDK](SDK)
+**[Как сделать первый мод](Port/SDK/Guide.ru.md)** · [English guide](Port/SDK/Guide.md) · [Исходники SDK](Port/SDK)
 
 **Gamma Studio, Gamma World и SDK — опциональные компоненты установщика.** Откройте **«Настроить»** перед установкой, чтобы их добавить. Для скриптов и работы с ZIP в Studio понадобятся SDK и Python 3.10 или новее. Для самой игры Python не требуется.
 
-**Для авторов модов.** [Экспериментальный инструмент GAMMA Slots](SDK/Slots.ru.md) упаковывает изменённые записи ARC и проверяет, какие из них можно объединить. Запускается отдельно через Python с установленным SDK Beta 4.
+**Для авторов модов.** [Экспериментальный инструмент GAMMA Slots](Port/SDK/Slots.ru.md) упаковывает изменённые записи ARC и проверяет, какие из них можно объединить. Запускается отдельно через Python с установленным SDK Beta 4.
 
 Инструкции лежат в папке `SDK`. Для уровней со сжатыми данными оставьте опцию DATASETS включённой и активируйте только вариант `_Full`. При конфликте файлов приоритет получает последняя запись в `Mods/enabled.txt`. Чтобы отключить скин без Studio, закройте игру и уберите из этого файла строку `Eggman`.
 
@@ -160,7 +160,7 @@
 
 Полное прохождение и все режимы высокой частоты ещё предстоит проверить. [Сообщи об ошибке](https://github.com/GenryTheFox0/Project-Gamma/issues/new?template=bug.md), укажи место, видеокарту, рендер и лимит кадров. Убери личные данные из фрагментов журнала. Не прикладывай игру и сохранения.
 
-[Обновление с Beta 4 в ZIP](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-v1.0.0-Windows-x64-Update-from-v0.4.7.zip) · [Контрольные суммы и описание](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v1.0.0) · [Beta 3](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.3.3) · [Архив](https://github.com/GenryTheFox0/Project-Gamma/releases) · [Сборка Beta 1](BUILD.md)
+[Обновление с Beta 4 в ZIP](https://github.com/GenryTheFox0/Project-Gamma/releases/download/v1.0.0/Project-GAMMA-v1.0.0-Windows-x64-Update-from-v0.4.7.zip) · [Контрольные суммы и описание](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v1.0.0) · [Beta 3](https://github.com/GenryTheFox0/Project-Gamma/releases/tag/v0.3.3) · [Архив](https://github.com/GenryTheFox0/Project-Gamma/releases) · [Сборка Beta 1](https://github.com/GenryTheFox0/Project-Gamma/blob/v0.1.2/BUILD.md)
 
 ## Команда
 
@@ -168,4 +168,4 @@
 
 **GenryTheFox** — порт на ПК, графика, управление и инструменты. В основе проекта — [The Incredible Hulk Recompiled](https://github.com/TekRantGaming/incredible-hulk-recompiled) от **TekRantGaming**. В предыдущих версиях использовались [ReXGlue](https://github.com/rexglue/rexglue-sdk) и технологии [Xenia](https://github.com/xenia-project/xenia). Спасибо [AD010](https://github.com/AD010/Hulk-NativePC-Source) за исследования, [lilsy372](https://github.com/lilsy372/The-Incredible-Hulk-Gamma-Reborn) за конфигурацию сборки для версии Europe (PAL), DeathCold за скин, R15_Perry и всем, кто тестирует игру.
 
-Оригинальную игру разработала Edge of Reality и выпустила SEGA. Project GAMMA — независимый фанатский проект. [Лицензии](licenses/).
+Оригинальную игру разработала Edge of Reality и выпустила SEGA. Project GAMMA — независимый фанатский проект. [Лицензии](Port/licenses/).

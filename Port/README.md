@@ -73,6 +73,7 @@ The published 1.0.x setup and its patches contain only the USA player, so that s
 The result is **Candidate-Europe\Project-GAMMA-Setup.exe**. It recognises a USA GameStop or a Europe folder, ISO, XISO or ZIP and installs the matching player. Keep it private, because it contains code compiled from your disc.
 
 - The game code is compiled from the Europe executable. **tools/europe_addresses.json** lists where USA code and data sit in it. The adapters read a USA view of the generated code, so their pinned hashes still check every function they change. An address without a match stops the build.
+- **tools/make_disc_manifest.py** writes the file list of another disc for **Release-V1/Setup/Full**. A new edition also needs its own address table.
 - Saves belong to one edition, because the game rejects the other build's saves. Setup explains this when you import one.
 - The Russian text patch only fits the USA archives. A Europe installation uses the disc's English text and offers no Russian game text.
 - The 1.0.x patches and updates replace the player with the USA one. Do not install them over a Europe installation.
@@ -136,8 +137,8 @@ The format research comes from [AD010](https://github.com/AD010/Hulk-NativePC-So
 ## Contents and limits
 
 - **native** contains build adapters and PC source. Start with next/build_pc.py, build.py and b5/. The b5/fury_motion.bin table contains the custom animation transforms. PadArt.cs draws the PlayStation glyphs using a local prompt table.
-- **SDK** contains Python tools and tests. **Studio**, **Launcher** and **Setup** contain community frontend sources. Their original scripts require local artwork, fonts, installer inputs and earlier directory layouts.
-- **Legacy** preserves earlier public frontend code, patches and tools as references. Use the procedure above for the current host.
+- **SDK** contains Python tools and tests. **Studio** contains the mod manager. Build it with Studio/Build.cmd.
+- The source of Beta 1 to Beta 4 is in the repository tags **v0.1.0** to **v0.4.7**. This tree holds only the current version.
 - The snapshot omits game archives, media, text tables, generated PPC units, local maps, decompilation annotations, keys and saves. The Windows icon is omitted. Built-in language-specific phrase and award data use empty fallbacks.
 - Review third-party terms in **licenses/** and applicable upstream notices before distribution. This snapshot does not assign a new license to contributors' work.
 

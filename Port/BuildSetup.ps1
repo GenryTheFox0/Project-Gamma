@@ -24,7 +24,7 @@ New-Item -ItemType Directory -Force $work|Out-Null
 
 # The released setup is a .NET assembly. Read its resources without loading it for execution.
 $assembly=[Reflection.Assembly]::ReflectionOnlyLoad([IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $Release).Path))
-$resources='Disc.manifest','Mark','Black','SemiBold','Package.zip','PrepareAssets.exe'
+$resources='Mark','Black','SemiBold','Package.zip','PrepareAssets.exe'
 function Export-Resource($Assembly,[string]$Name,[string]$From){
     $stream=$Assembly.GetManifestResourceStream($Name)
     if(!$stream){throw "$From has no $Name resource."}
@@ -109,7 +109,7 @@ foreach($name in 'System.Drawing','System.Windows.Forms','Microsoft.CSharp','Sys
 foreach($name in $resources){$arguments+="/resource:$(Join-Path $work $name),$name"}
 $arguments+="/resource:$europe,Player-Europe.zip"
 $arguments+="/resource:$PSScriptRoot\native\out\PrepareAssets-Europe.exe,PrepareAssets-Europe.exe"
-$arguments+="/resource:$PSScriptRoot\Setup\Disc-Europe.manifest,Disc-Europe.manifest"
+foreach($name in 'Disc.manifest','Disc-Europe.manifest'){$arguments+="/resource:$(Join-Path $sources $name),$name"}
 foreach($name in 'Art','Setup','Disc','Options','PatchRU'){$arguments+=Join-Path $sources "$name.cs"}
 & $compiler @arguments
 if($LASTEXITCODE){throw 'The setup did not compile.'}

@@ -3,7 +3,7 @@
 This is a stand-alone update for the Beta 4 mod manager. It keeps the old Studio in place. The game, installer, saves, mods and selected game language stay as they are.
 
 1. Download the [project source ZIP](https://github.com/GenryTheFox0/Project-Gamma/archive/refs/heads/main.zip) and extract the entire folder.
-2. Open **Studio** and double-click **Build.cmd**. This uses the .NET Framework compiler on Windows x64. No Visual Studio installation or game disc is needed to build the manager.
+2. Open **Port/Studio** and double-click **Build.cmd**. This uses the .NET Framework compiler on Windows x64. No Visual Studio installation or game disc is needed to build the manager.
 3. Copy **Gamma Studio Community.exe** next to **Project GAMMA.exe** in your installation. Open the new file directly. The original launcher still opens the old Studio.
 4. Click **English** beside the search box if necessary. To switch back, click **Русский**. Studio remembers the choice for your Windows account.
 
@@ -13,4 +13,4 @@ The **World editor** button opens a separate application. The language switch ap
 
 ## По-русски
 
-Распакуй весь [архив проекта](https://github.com/GenryTheFox0/Project-Gamma/archive/refs/heads/main.zip). В папке **Studio** запусти **Build.cmd**. Скопируй **Gamma Studio Community.exe** к **Project GAMMA.exe** и открывай новый файл напрямую. Для переключения языка нажми **Русский** или **English** рядом с поиском. Старая версия остаётся на месте. Для операций с ZIP нужны SDK из установщика Beta 4 и Python 3.10 или новее.
+Распакуй весь [архив проекта](https://github.com/GenryTheFox0/Project-Gamma/archive/refs/heads/main.zip). В папке **Port/Studio** запусти **Build.cmd**. Скопируй **Gamma Studio Community.exe** к **Project GAMMA.exe** и открывай новый файл напрямую. Для переключения языка нажми **Русский** или **English** рядом с поиском. Старая версия остаётся на месте. Для операций с ZIP нужны SDK из установщика Beta 4 и Python 3.10 или новее.
