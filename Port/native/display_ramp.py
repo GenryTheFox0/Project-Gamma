@@ -1,4 +1,5 @@
 """Honor the 10-bit scan-out ramp supplied by the existing D3D device."""
+from renderer_text import pack_ramp
 def display_ramp(s,one):
     # FILTER=1 is exclusive to BlitToSwap. Ordinary offscreen resolves keep
     # their two float4 constant buffer and do not read display values.
@@ -34,13 +35,7 @@ float DisplayChannel(float input_channel,uint shift) {
     } display_{};
     static_assert(sizeof(DisplayConstants)==1056);
     void SetGamma(const uint16_t* values) override {
-        for (unsigned i=0;i<256;++i) {
-            const auto code=[&](unsigned channel){
-                return (uint32_t(values[channel*256+i])*1023u+32767u)/65535u;
-            };
-            display_.ramp[i]=code(0)|(code(1)<<10)|(code(2)<<20);
-        }
-        display_.options[0]=std::getenv("GAMMA_QA_FLAT_RAMP")?1.0f:2.0f;
+'''+pack_ramp('display_.ramp')+r'''        display_.options[0]=std::getenv("GAMMA_QA_FLAT_RAMP")?1.0f:2.0f;
         LOGR("G3 display ramp: %s 10-bit output (%u %u %u %u)",
              display_.options[0]==2?"enabled":"off",display_.ramp[0]&1023,
              display_.ramp[64]&1023,display_.ramp[128]&1023,display_.ramp[255]&1023);

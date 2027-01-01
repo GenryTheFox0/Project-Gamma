@@ -1,5 +1,6 @@
 #include "coop/photo.h"
 #include "paths.h"
+#include "com_apartment.h"
 #include <windows.h>
 #include <wrl/client.h>
 #include <wincodec.h>
@@ -10,15 +11,9 @@
 
 namespace photo {
 using Microsoft::WRL::ComPtr;
-namespace {
-struct Apartment {
-    HRESULT hr=CoInitializeEx(nullptr,COINIT_MULTITHREADED);
-    ~Apartment(){if(SUCCEEDED(hr))CoUninitialize();}
-};
-}
 bool Store(const unsigned char* bgra,unsigned w,unsigned h){
     if(!bgra||!w||!h||w>16384||h>16384)return false;
-    Apartment apartment;
+    gamma_native::Apartment apartment;
     ComPtr<IWICImagingFactory> factory;
     ComPtr<IStream> stream;
     ComPtr<IWICBitmapEncoder> encoder;

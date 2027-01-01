@@ -1,29 +1,12 @@
 // This isolated comparison is generated in a temporary directory.
-#include "kernel/exports.h"
-#include <cassert>
-#include <cstdio>
-#include <thread>
-#include <array>
+#include "test_exports.hpp"
 namespace logx { void Write(Level, const char*, ...) {} }
 // INSERT MEMORY
-namespace kernel {
-uint8_t* g_base = nullptr;
-ExportFn registered[1024]{};
-void RegisterExport(Library lib, uint32_t ordinal, ExportFn fn) {
-    assert(lib == Library::Kernel && ordinal < 1024 && !registered[ordinal]);
-    registered[ordinal] = fn;
-}
-}
 // INSERT EXPORTS
 
 static FILE* trace;
-static uint32_t Call(unsigned ordinal, std::initializer_list<uint32_t> args) {
-    PPCContext ctx{};
-    unsigned n = 3;
-    for (auto v : args) ctx.r[n++] = v;
-    assert(kernel::registered[ordinal]);
-    kernel::registered[ordinal](ctx, kernel::g_base);
-    return uint32_t(ctx.r[3]);
+static uint32_t Call(unsigned ordinal, std::initializer_list<uint64_t> args) {
+    return uint32_t(kernel::callExport(kernel::Library::Kernel, ordinal, args));
 }
 static unsigned sampled = 0, windowsOwned = 0;
 static void Sample(uint32_t address) {
@@ -46,8 +29,7 @@ int main() {
     using namespace mem;
     using kernel::W32;
     using kernel::R32;
-    assert(Init());
-    kernel::g_base = Base();
+    startMemory();
     trace = std::fopen("trace.txt", "wb");
     assert(trace);
     ReserveImage(0x82000000u, 0x14A0000u);
@@ -88,11 +70,7 @@ int main() {
     assert(Query().virtual_committed == initial);
     Sample(start);
 
-    uint32_t seed = 0x534507F1u;
-    auto next = [&] {
-        seed ^= seed<<13; seed ^= seed>>17; seed ^= seed<<5;
-        return seed;
-    };
+    Xorshift next;
     struct Slot { uint32_t address = 0, size = 0; };
     std::array<Slot, 96> slots{};
     unsigned allocations = 0;

@@ -1,9 +1,5 @@
 #include "desktop_sync.hpp"
-#include <cassert>
-#include <vector>
-#include <thread>
-#include <array>
-#include <cstdio>
+#include "test_headers.hpp"
 int main(){
     std::array<uint32_t,4097> words{};
     auto* a=&words[0];auto* b=&words[4096];

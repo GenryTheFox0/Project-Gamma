@@ -198,9 +198,8 @@ class Catalog:
         return h.parse_texture(raw,data),data
 
     def extract(self,row,folder):
-        h=self.h
-        name,g,k,i=row
-        r,raw=self.read(row)
+        (name,g,_,i),h=row,self.h
+        raw=self.read(row)[1]
         base=re.sub(r'[^A-Za-z0-9_-]','_',name)[:96] or 'asset'
         if g=='Textures':
             texture,stream=self.tex(row,raw);m=texture.mips[0]

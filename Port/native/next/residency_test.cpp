@@ -89,15 +89,17 @@ void oversized(Warp& w) {
     shader.info.fetches.resize(1);
     shader.info.fetches[0].anywhere=true;
     sf[0].size=256u<<10;
+    auto bindStreams=[&]{
+        recycled.BindViews(0,shader.info,shader.info);
+        recycled.UploadStreams(args,shader.info,0,1);
+    };
     recycled.RingRoom(kDrawUploads,16);
-    recycled.BindViews(0,shader.info,shader.info);
-    recycled.UploadStreams(args,shader.info,0,1);
+    bindStreams();
     CHECK(recycled.lane.stream_consts[0].address==0);
     recycled.RecycleLanes();
     auto other=recycled.Upload(sf[0].size,16);
     std::memset(other.cpu,0x33,sf[0].size);
-    recycled.BindViews(0,shader.info,shader.info);
-    recycled.UploadStreams(args,shader.info,0,1);
+    bindStreams();
     const auto reused=recycled.lane.stream_consts[0].address;
     CHECK(FIXED ? reused==sf[0].size : reused==0);
     std::printf("%s sameFrameStaleOffset=%d\n",FIXED?"fixed":"prior",int(!reused));
@@ -314,12 +316,11 @@ struct D3D12Backend {
     void Release(ComPtr<ID3D12Resource> r){if(r)retired.push_back(std::move(r));}
     uint32_t HostSamples(uint32_t n){return n;}
     void Unbind(){lane.binds.valid=false;}
-    D3D12_CPU_DESCRIPTOR_HANDLE Rtv(uint32_t i){
-        return {w.rtv->GetCPUDescriptorHandleForHeapStart().ptr+i*dev_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV)};
+    D3D12_CPU_DESCRIPTOR_HANDLE View(ID3D12DescriptorHeap* heap,uint32_t i){
+        return {heap->GetCPUDescriptorHandleForHeapStart().ptr+i*dev_->GetDescriptorHandleIncrementSize(heap->GetDesc().Type)};
     }
-    D3D12_CPU_DESCRIPTOR_HANDLE Dsv(uint32_t i){
-        return {w.dsv->GetCPUDescriptorHandleForHeapStart().ptr+i*dev_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV)};
-    }
+    D3D12_CPU_DESCRIPTOR_HANDLE Rtv(uint32_t i){return View(w.rtv.Get(),i);}
+    D3D12_CPU_DESCRIPTOR_HANDLE Dsv(uint32_t i){return View(w.dsv.Get(),i);}
     void Transition(ID3D12Resource*,D3D12_RESOURCE_STATES&,D3D12_RESOURCE_STATES);
     Target* EnsureTarget(const Surface&,bool,uint32_t,uint32_t);
     Resolved& EnsureResolved(uint64_t,DXGI_FORMAT,uint32_t,uint32_t,uint32_t=1);

@@ -5,13 +5,12 @@ Run with Python from the native directory. Pass individual --audio,
 The standard 0.4.3 build plan and its cached output remain untouched.
 """
 from pathlib import Path
-import argparse, concurrent.futures, ctypes, json, os, subprocess, sys
+import argparse, concurrent.futures, ctypes, importlib, inspect, json, os, subprocess, sys
 from types import SimpleNamespace
 HERE=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(HERE))
 import build
 import mixer_pc, desktop_link
-from next import offline
 
 def main():
     parser=argparse.ArgumentParser()
@@ -80,37 +79,34 @@ def main():
     link=desktop_link.apply
     def bind(here,root,sdk,jobs,source,put,one):
         link(here,root,sdk,jobs,source,put,one)
+        tools=dict(here=here,root=root,sdk=sdk,jobs=jobs,source=source,put=put,one=one)
+        def apply(*names,**extra):
+            """Run each module's adapt with the build tools that its signature names."""
+            for name in names:
+                adapt=importlib.import_module(name).adapt
+                result=adapt(**{k:tools[k] for k in inspect.signature(adapt).parameters if k in tools},**extra)
+            return result
         if args.memory:
-            from next import memory_objects
-            memory_objects.adapt(here,jobs,source,put,one)
+            apply('next.memory_objects')
             if args.pool:
-                from next import host64
-                host64.adapt(here,jobs,source,put,one)
-        offline.adapt(jobs,source,put,one)
+                apply('next.host64')
+        apply('next.offline')
         fast={}
         if args.system:
-            from next import system_pc
-            fast.update(system_pc.adapt(here,root,jobs,source,put,one))
+            fast.update(apply('next.system_pc'))
         if args.video:
-            from next import video_pc
-            fast.update(video_pc.adapt(here,jobs,source,put,one))
+            fast.update(apply('next.video_pc'))
         if args.game_data:
-            from next import data_pc
-            data_pc.adapt(here,root,jobs,source,put,one,probe=args.probe)
+            apply('next.data_pc', probe=args.probe)
         if args.soldier:
-            from next import soldier
-            soldier.adapt(here,root,jobs,source,put,one)
+            apply('next.soldier')
             test_input=one(source(jobs['xam/input']), '            if(t<0) p.buttons=0;',source(here/'next/replay_soldier.inc'))
             jobs['xam/input']=put('replay_input.cpp',test_input)
         if args.city:
-            from next import city_fix
-            city_fix.adapt(here,jobs,source,put,one)
+            apply('next.city_fix')
         if args.streets:
             if not args.city:raise ValueError('Street detail requires PC city')
-            from next import civilian_range,traffic_range,street_props
-            civilian_range.adapt(here,root,jobs,source,put,one)
-            traffic_range.adapt(here,root,jobs,source,put,one)
-            street_props.adapt(here,root,jobs,source,put,one)
+            apply('next.civilian_range', 'next.traffic_range', 'next.street_props')
         if args.replay:
             # Tests only. This branch is excluded from distribution.
             replay=one(source(jobs['xam/input']), '        if(epoch>=0 && ms-epoch<17450){', source(here/'next/city_replay.inc'))
@@ -125,53 +121,36 @@ static std::atomic<unsigned long long> cityStart{0};
 extern "C" unsigned long long GammaCameraQAStart(){return cityStart.load();}
 '''+trigger)
         if args.doors:
-            from next import doors
-            doors.adapt(here,root,jobs,source,put,one)
+            apply('next.doors')
         if args.skyline:
-            from next import skyline
-            skyline.adapt(here,root,jobs,source,put,one)
+            apply('next.skyline')
         if args.residency:
-            from next import residency
-            residency.adapt(here,jobs,source,put,one)
+            apply('next.residency')
         if args.city_cache:
-            from next import city_warm
-            city_warm.adapt(here,jobs,source,put,one)
+            apply('next.city_warm')
         if args.fly:
-            from next import camera_hook,freeflight
-            camera_hook.adapt(here,jobs,source,put,one)
-            freeflight.adapt(here,jobs,source,put,one,args.replay)
+            apply('next.camera_hook')
+            apply('next.freeflight', replay=args.replay)
         if args.chime:
-            from next import chime
-            chime.adapt(here,jobs,source,put,one)
+            apply('next.chime')
         if args.services:
-            from next import services
-            services.adapt(here,root,jobs,source,put,one,fast)
+            apply('next.services', fast=fast)
         if args.last:
             if not args.services:raise ValueError('Final services require --services')
             from next import final_services
             final_services.finish(here,root,jobs,source,put,one)
         if args.dx11 or args.vkpc:
-            from next import render_choice
-            render_choice.adapt(here,root,jobs,source,put,one,args.vkpc,args.dx11,args.photo_backends)
+            apply('next.render_choice', vk=args.vkpc, dx=args.dx11, photo=args.photo_backends)
         if args.page_access:
-            from next import page_access
-            page_access.adapt(here,jobs,source,put,one)
+            apply('next.page_access')
         if args.smooth:
             if not (args.dx11 and args.vkpc and args.photo_backends):raise ValueError('Need both secondary backends')
-            from next import photo_queue,cache_exit
-            photo_queue.adapt(here,jobs,source,put,one)
-            cache_exit.adapt(here,jobs,source,put,one)
+            apply('next.photo_queue', 'next.cache_exit')
         if args.materials:
             if not args.smooth: raise ValueError('Material preparation requires owned pipeline cache')
-            from next import vulkan_prepare
-            vulkan_prepare.adapt(here,jobs,source,put,one)
+            apply('next.vulkan_prepare')
         if args.frame_rate:
-            from next import fps_pc
-            fps_pc.adapt(here,jobs,source,put,one)
-            from next import fps_menu
-            fps_menu.adapt(here,jobs,source,put,one)
-            from next import screen_modes
-            screen_modes.adapt(here,jobs,source,put,one)
+            apply('next.fps_pc', 'next.fps_menu', 'next.screen_modes')
             if args.replay:
                 input_code=source(jobs['xam/input'])
                 probe='                else if(t>=50300 && t<53700 && (t-50300)%480<170) p.buttons=0x0001;'
@@ -185,31 +164,19 @@ extern "C" unsigned long long GammaCameraQAStart(){return cityStart.load();}
 
         if args.frame_cost:
             if not (args.dx11 and args.replay):raise ValueError('Timing only in DX11 QA')
-            from next import frame_cost
-            frame_cost.adapt(here,jobs,source,put,one)
-            from next import query_cost
-            query_cost.adapt(here,jobs,source,put,one)
+            apply('next.frame_cost', 'next.query_cost')
         if args.pointers:
-            from next import native_entries
-            native_entries.adapt(here,root,jobs,source,put,one)
-        from next import community
-        community.adapt(here,jobs,source,put,one)
-        from b5 import map_build, lighting, timing
+            apply('next.native_entries')
+        apply('next.community', 'next.skip_intro', 'next.movie_memory')
         units={k:source(jobs[k]) for k in ('+menu','+pc_host','xam/input','gpu/shaders','gpu/d3d12','ppc40')}
+        from b5 import lighting,map_build,timing
         map_build.adapt(units,here,source,one)
         lighting.adapt(units,here,source,one)
         timing.adapt(units,here,source,one)
         for key,body in units.items():
             jobs[key]=put('beta5_'+key.replace('/','_').lstrip('+')+'.cpp',body)
         print('Beta 5: pause map, lighting, physics step',flush=True)
-        from b5 import hd
-        hd.adapt(here,sdk,jobs,source,put,one)
-        from b5 import fury
-        fury.adapt(here,jobs,source,put,one)
-        from b5 import pspad
-        pspad.adapt(here,sdk,jobs,source,put,one)
-        from b5 import moves
-        moves.adapt(here,sdk,jobs,source,put,one)
+        apply('b5.hd', 'b5.fury', 'b5.pspad', 'b5.moves')
     desktop_link.apply=bind
     build.main()
     build.put('features.json',json.dumps(vars(args),default=str,indent=2))

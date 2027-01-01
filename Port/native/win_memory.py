@@ -1,16 +1,10 @@
 """Use the Windows CRT on normal memory ranges in the title's own hot paths.
 The 32-bit boundary remains explicit for buffers passed back to the title.
 """
-from pathlib import Path
-import re
+from title_code import title_units
 def native_blocks(root,objects,source,put):
-    tree=root/'source/xexrecomp_port/generated/game'
     fill_sites=copy_sites=units=0
-    for i in range(128):
-        key='ppc'+str(i)
-        path=objects.get(key,tree/f'ppc_recomp.{i}.cpp')
-        if not path.exists():raise RuntimeError('Missing title unit '+str(i))
-        raw=path.read_bytes()
+    for i,key,raw in title_units(objects,root):
         fill_sites+=raw.count(b'local_sub_82738BA0(ctx, base)')+raw.count(b'__imp__sub_82738BA0(ctx, base)')
         copy_sites+=raw.count(b'__imp__sub_82737FD0(ctx, base)')
         if b'loc_82738BD8:' not in raw and i!=52:continue

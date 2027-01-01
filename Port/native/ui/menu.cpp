@@ -105,6 +105,9 @@ std::string peek(uint8_t*b,uint32_t p){
  return {};
 }
 using Entry=void(PPCContext&,uint8_t*);
+auto reader(uint8_t* b){
+ return [b](uint32_t a,uint8_t* p,size_t n){if(!readable(b,a,n))return false;memcpy(p,addr(b,a),n);return true;};
+}
 struct LocalText {
  uint32_t stack=0,pointer=0;
  LocalText(uint8_t* b,uint32_t sp,const std::string* t) {
@@ -116,10 +119,17 @@ struct LocalText {
    for(unsigned char ch:*t){b[pos++]=0;b[pos++]=ch;}
    b[pos]=b[pos+1]=0;
  }
+ // Call fn with the translation in the given register, or with the original text if there is none.
+ void call(PPCContext& ctx,uint8_t* b,unsigned reg,Entry* fn)const{
+   if(!pointer){fn(ctx,b);return;}
+   const auto sp=uint32_t(ctx.r[1]);
+   ctx.r[reg]=pointer;ctx.r[1]=stack;
+   fn(ctx,b);ctx.r[1]=sp;
+ }
 };
 thread_local uint32_t settingsOwner=0,storageRow=0,storageLabel=0;
 void watchSettings(uint8_t*b,uint32_t text){
- auto read=[&](uint32_t a,uint8_t* p,size_t n){if(!readable(b,a,n))return false;memcpy(p,addr(b,a),n);return true;};
+ auto read=reader(b);
  auto id=ReadOriginalWidget(text,read);
  if(!id||id->symbol!=kTextChild)return;
  auto row=ReadOriginalWidget(id->parent,read);
@@ -173,12 +183,7 @@ void setText(PPCContext& ctx,uint8_t*b,Entry* real,const char* op){
  static thread_local unsigned counter=0;
  if(!t.empty()&&counter++<820)log("%s %08x %08x at %08x translated=%d %.90s\n",op,uint32_t(ctx.r[3]),addr,(uint32_t)ctx.lr,tr!=nullptr,t.c_str());
 #endif
- LocalText local(b,sp,tr);
- if(local.pointer){
-   ctx.r[4]=local.pointer; ctx.r[1]=local.stack;
-   real(ctx,b);ctx.r[1]=sp;return;
- }
- real(ctx,b);
+ LocalText(b,sp,tr).call(ctx,b,4,real);
 }
 void event(PPCContext& ctx,uint8_t*b,Entry* fn,bool direct) {
  const uint32_t object=uint32_t(ctx.r[3]),context=uint32_t(ctx.r[4]);
@@ -191,7 +196,7 @@ void event(PPCContext& ctx,uint8_t*b,Entry* fn,bool direct) {
       log("seen d%d s=%08x obj=%08x ctx=%08x lr=%08x t=%.1f\n",direct,sym,object,context,(uint32_t)ctx.lr,title_seconds());
 #endif
    if(sym==0x655fc260 || sym==0x7b526ef1 || sym==0x4f09f4af || sym==0x37340621 || sym==0x37aeaa65 || sym==0x8498e384 || sym==0xc409cb6a){
-     auto read=[&](uint32_t a,uint8_t* p,size_t n){if(!readable(b,a,n))return false;memcpy(p,addr(b,a),n);return true;};
+     auto read=reader(b);
      auto id=ReadOriginalWidget(object,read);
      if(id)log("ui d%d %08x root %08x def %08x key %08x\n",direct,sym,object,id->definition,id->symbol);
    }
@@ -251,10 +256,5 @@ extern "C" void sub_825D0ED8(PPCContext& ctx,uint8_t* base) {
  }
 #endif
  const auto* translated=gu::ru()&&!phrase.empty()&&phrase!="CHANGE STORAGE DEVICE"?gu::translated(phrase):nullptr;
- gu::LocalText local(base,sp,translated);
- if(local.pointer){
-    ctx.r[3]=local.pointer;ctx.r[1]=local.stack;
-    __imp__sub_825D0ED8(ctx,base);ctx.r[1]=sp;return;
- }
- __imp__sub_825D0ED8(ctx,base);
+ gu::LocalText(base,sp,translated).call(ctx,base,3,__imp__sub_825D0ED8);
 }

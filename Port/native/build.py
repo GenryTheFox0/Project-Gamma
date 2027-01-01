@@ -2,9 +2,12 @@
 from pathlib import Path
 import concurrent.futures as cf
 import hashlib, json, os, subprocess as sp, sys
+from renderer_text import finish_capture, replace_skin, stop_after, texture_members
 
 here = Path(__file__).resolve().parent
-from gamma_workspace import build_root
+from gamma_workspace import arguments, build_root
+import gamma_edition as edition
+from source_edit import digest, one, source
 root = build_root()
 build = root / 'build'
 sdk = build / '_deps/hulk_xex_sdk-src/runtime'
@@ -12,17 +15,6 @@ base = here / 'base'
 tmp = here / 'out'
 tmp.mkdir(exist_ok=True)
 os.environ['TEMP'] = os.environ['TMP'] = str(tmp)
-
-def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-def one(text, old, new):
-    if text.count(old) != 1:
-        raise RuntimeError(f'Expected exactly one instance of {old!r}, found {text.count(old)}')
-    return text.replace(old, new)
-
-def source(path):
-    return Path(path).read_text(encoding='utf-8-sig')
 
 def put(name, text):
     dst = tmp / name
@@ -61,10 +53,7 @@ struct ShaderEntry {
         s.consts=bound.data();
     }''')
     d12 = source(base/'obj_cb/d3d12.cpp')
-    d12 = one(d12, '        StartCapture();\n    }\n    ResizeSwap();', '''        StartCapture();
-        if (cap_ && !std::getenv("GAMMA_CAPTURE_FULL")) FinishCapture(t);
-    }
-    ResizeSwap();''')
+    d12 = finish_capture(d12, one)
     d12 = one(d12, '    void ShowFrame(const xenos::TextureFetch& t);', '''    bool capture_swap_ = false;
     void ShowFrame(const xenos::TextureFetch& t);''')
     d12 = one(d12, '    RenderUi();\n    Transition(bb_[bi].Get(), bs, D3D12_RESOURCE_STATE_PRESENT);',
@@ -74,25 +63,12 @@ struct ShaderEntry {
     d12 = one(d12,'        CapSave(r.res.Get(), r.state, r.format, 1, false, w, h, 1, "present");',
               '        if (std::getenv("GAMMA_CAPTURE_FULL")) CapSave(r.res.Get(), r.state, r.format, 1, false, w, h, 1, "raw_front");')
     d12 = one(d12,'    ShowFrame(t);','''    ShowFrame(t);
-    static const char* qa_time = std::getenv("GAMMA_QA_MUTE") ? std::getenv("GAMMA_QA_STOP") : nullptr;
-    if (qa_time && *qa_time && std::atoi(qa_time)>0) {
-        static auto start=GetTickCount64();
-        if (GetTickCount64() - start > 1000ull * std::atoi(qa_time)) {
-            LOGR("G3 ending test via WM_CLOSE");
-            PostMessageW(static_cast<HWND>(app::Window()), WM_CLOSE, 0, 0);
-            qa_time = nullptr;
-        }
-    }''')
+'''+stop_after(log='            LOGR("G3 ending test via WM_CLOSE");\n'))
     files = '#include <atomic>\nstd::atomic<bool> gamma_qa_mission{false};\n'+source(base/'obj_cb/files.cpp')
     files = one(files, '        static std::atomic<uint32_t> s_usm_rd{0};','''        static std::atomic<uint32_t> s_usm_rd{0};
         if (f->xbox.find("5111A.USM") != std::string::npos) gamma_qa_mission=true;''')
     d12 = one(d12, 'namespace gpu {', '#include "gamma_textures.h"\nnamespace gpu {')
-    d12 = one(d12, '    Texture* swap = nullptr;', '''    Texture* swap = nullptr;
-    Texture* gamma_image = nullptr;
-    bool gamma_prompt = false;
-    bool GammaActive() const { return gamma_image && (!gamma_prompt || GammaUseKeys()); }''')
-    d12 = one(d12, '    std::unordered_map<uint64_t, Texture> textures_;', '''    std::unordered_map<uint64_t, Texture> textures_;
-    std::unordered_map<uint64_t, Texture> gamma_images_;''')
+    d12 = texture_members(d12,one)
     d12 = one(d12,'    if (!texturedumper::Covers(t, tex.format)) return;',source(here/'ui/ui_bind.inc')+'\n    if (!texturedumper::Covers(t, tex.format)) return;')
     d12 = one(d12,'    if (tex && tex->swap) tex = tex->swap;', '''    if (tex && tex->GammaActive()) {
         tex = tex->gamma_image;
@@ -135,12 +111,7 @@ struct ShaderEntry {
     d12=one(d12,'    std::unordered_map<uint64_t, Texture> gamma_images_;','''    std::unordered_map<uint64_t, Texture> gamma_images_;
     gamma_pc::GammaSkins gamma_skins_;''')
     d12=one(d12,'    }\n}\n\n// one 2D subresource from host rows','''    }
-    if (!gamma_skins_.items.empty() && !levels.empty() && t.dimension==xenos::Dimension::D2 && t.depth==1) {
-        const auto& l=levels.front();
-        auto span=uint64_t(l.pitch_blocks)*l.rows_blocks*xenos::Info(t.format).bytes;
-        gamma_skins_.replace(Guest(l.address),span,t.width,t.height,uint32_t(t.format),
-                           0,tex.levels-1,dev_.Get(),tex.res.Get(),*L().cl.Get());
-    }
+'''+replace_skin('0,tex.levels-1,dev_.Get(),tex.res.Get(),*L().cl.Get()')+'''
 }
 
 // one 2D subresource from host rows''')
@@ -400,6 +371,7 @@ extern "C" void GammaTraceQ15(unsigned pc, const int* words, unsigned type){
     }
 
 def main():
+    stage = edition.Stage(root, tmp) if edition.EUROPE else None
     plan = json.loads(sp.check_output(['ninja', '-C', build, '-t', 'compdb', '-x']))
     entries = {item['output'].split('/runtime/')[-1].removesuffix('.cpp.obj'):item for item in plan
                if 'HulkXexNative.dir/' in item['output'] and '/runtime/' in item['output']}
@@ -437,16 +409,20 @@ def main():
     def compile_one(pair):
         name, file = pair
         entry = entries['app/main' if name in ('+photo','+screenshot','+settings','+awards') else 'cpu/dispatch' if name.startswith('+') else name]
-        cc = entry['command'].split(' -MD -MT ')[0].split()
+        cc = arguments(entry['command'].split(' -MD -MT ')[0])
         if Path(cc[0]).name.lower() != 'clang++.exe': raise RuntimeError('Expected LLVM compiler')
         if not any(item.startswith('-march=') for item in cc): cc.append('-march=x86-64-v2')
         output = tmp / (name.replace('/','_').lstrip('+')+'.obj')
         if name in ('+menu','+settings','+pc_host','+awards','gpu/d3d12','game_info','+profiles','+client','gpu/d3d11','gpu/vulkan'): cc.append('-DNOMINMAX')
         if name in ('+movie','+media_sound'): cc+=['-I',str(build/'_deps/ffmpeg-src/include')]
-        args = cc + ['-I', str(base), '-I', str(here), '-I', str(here/'ui'), '-I', str(base/'ui'), '-I', str(base/'mods'), '-I', str(sdk if name=='audio/xaudio2' else (sdk/name).parent),
+        folders = [base, here, here/'ui', base/'ui', base/'mods']
+        if stage:
+            file = stage.source(file)
+            folders = [stage.include(p) for p in folders]
+        args = cc + [part for p in folders for part in ('-I', str(p))] + ['-I', str(sdk if name=='audio/xaudio2' else (sdk/name).parent),
                      '-c', str(file), '-o', str(output)]
         stamp = output.with_suffix('.sha256')
-        key = hashlib.sha256((repr(args) + digest(file) + (digest(here/'voice_ranges.hpp') if name=='audio/xma' else '') + (digest(here/'pc_stream.hpp') if name in ('kernel/files','+media_sound') else '') + (digest(here/'title_descriptor.hpp') if name.startswith(('kernel/','xam/')) else '') + (digest(here/'pc_locks.hpp') if name in ('+win_platform','+client') else '') + (digest(here/'media_tick.inc')+digest(here/'media_video.hpp') if name=='+movie' else '') + ''.join(digest(p) for d in (here,here/'coop',here/'ui') for p in sorted(d.glob('*.h')) if p.name!='image_symbols.h' and not name.startswith('ppc') and (p.name!='awards_strings.h' or name=='+awards')) + ''.join(digest(p) for d in ((here/'ui',base/'ui') if name in ('+menu','+pc_host','game_info','gpu/d3d12','kernel/files','app/game_files') else (base,))
+        key = hashlib.sha256((repr(args) + digest(file) + (digest(here.parent/'tools/europe_addresses.json') if stage else '') + (digest(here/'voice_ranges.hpp') if name=='audio/xma' else '') + (digest(here/'pc_stream.hpp') if name in ('kernel/files','+media_sound') else '') + (digest(here/'title_descriptor.hpp') if name.startswith(('kernel/','xam/')) else '') + (digest(here/'pc_locks.hpp') if name in ('+win_platform','+client') else '') + (digest(here/'media_tick.inc')+digest(here/'media_video.hpp') if name=='+movie' else '') + ''.join(digest(p) for d in (here,here/'coop',here/'ui') for p in sorted(d.glob('*.h')) if p.name!='image_symbols.h' and not name.startswith('ppc') and (p.name!='awards_strings.h' or name=='+awards')) + ''.join(digest(p) for d in ((here/'ui',base/'ui') if name in ('+menu','+pc_host','game_info','gpu/d3d12','kernel/files','app/game_files') else (base,))
                                         for p in sorted(d.glob('*')) if p.suffix in ('.h','.hpp','.inc','.inl') and d!=here)).encode()).hexdigest()
         if not output.exists() or not stamp.exists() or stamp.read_text() != key or '--clean' in sys.argv:
             print('CC',name,flush=True)
@@ -455,7 +431,7 @@ def main():
         return name,output
     with cf.ThreadPoolExecutor(4) as pool:
         compiled = list(pool.map(compile_one, jobs.items()))
-    args = link['command'].split(' && ')[1].split()
+    args = arguments(link['command'].split(' && ')[1])
     # Original-image import and runtime code generation are not in the player.
     for key in ('app/game_files','app/game_code','xex/xex','xex/lzx'):
         args.remove(entries[key]['output'])

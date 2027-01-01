@@ -3,9 +3,10 @@
 Reuse the title shader translator, the same target signatures and the existing
 PC presentation service. Vulkan owns the device, command queue and swapchain.
 """
-def between(t,a,b):
-    s=t.index(a)
-    return t[s:t.index(b,s+len(a))]
+from source_edit import part
+from gamma_fx import bind_particles
+from material_filter import track_color
+from renderer_text import expand_format,pack_ramp,stop_after
 
 def adapt(here,root,jobs,source,put,one):
     path=root/'build/_deps/hulk_xex_sdk-src/runtime/gpu/vulkan.cpp'
@@ -42,11 +43,7 @@ namespace {''')
     void PresentDesktop(const DesktopFrameView& image);
     void SetGamma(const uint16_t* values) override {
         if(!values){has_ramp_=false;return;}
-        for(unsigned i=0;i<256;++i) {
-            auto code=[&](unsigned channel){return (uint32_t(values[channel*256+i])*1023u+32767u)/65535u;};
-            ramp_[i]=code(0)|(code(1)<<10)|(code(2)<<20);
-        }
-        has_ramp_=std::getenv("GAMMA_QA_FLAT_RAMP")==nullptr;
+'''+pack_ramp('ramp_')+'''        has_ramp_=std::getenv("GAMMA_QA_FLAT_RAMP")==nullptr;
     }
     uint32_t ramp_[256]{};
     bool has_ramp_=false;''')
@@ -58,14 +55,7 @@ void VulkanBackend::PresentDesktop(const DesktopFrameView& image) {
     if((image.sequence==1 || presents_==0 || presents_%600==0) && std::getenv("GAMMA_QA_MUTE"))
         LOGR("PC graphics: Vulkan frame=%llu source=%08X size=%ux%u draws=%u pipelines=%u",
              (unsigned long long)image.sequence,uint32_t(image.resolvedKey),image.width,image.height,g_perf.draws,g_perf.pipelines);''')
-    v=one(v,'    latency::Submitted(latency_fence_, value_);','''    static const char* qa_time = std::getenv("GAMMA_QA_MUTE") ? std::getenv("GAMMA_QA_STOP") : nullptr;
-    if(qa_time && *qa_time && std::atoi(qa_time)>0){
-        static auto start=GetTickCount64();
-        if(GetTickCount64()-start>1000ull*std::atoi(qa_time)){
-            PostMessageW(static_cast<HWND>(app::Window()), WM_CLOSE, 0, 0);
-            qa_time=nullptr;
-        }
-    }
+    v=one(v,'    latency::Submitted(latency_fence_, value_);',stop_after()+'''
     latency::Submitted(latency_fence_, value_);''')
     anchor='std::unique_ptr<Backend> CreateVulkanBackend()'
     v=one(v,anchor,'''bool HasVulkanDesktopPresenter(Backend& backend){
@@ -83,22 +73,14 @@ bool DispatchVulkanDesktopFrame(Backend& backend,const DesktopFrameView& image){
     # Original Gamma EXPAND, DXT and live bloom policies. No platform-specific texture heap.
     v=v.replace('HostTextureFormat(t)','VkpcHostFormat(t)')
     anchor='Texture* VulkanBackend::EnsureTexture('
-    v=one(v,anchor,'''static DXGI_FORMAT VkpcHostFormat(const xenos::TextureFetch& t){
-    if(t.format==xenos::TexFormat::k_16_16_16_16_EXPAND && !std::getenv("GAMMA_QA_FIXED_EXPAND"))
-        return DXGI_FORMAT_R16G16B16A16_FLOAT;
-    return HostTextureFormat(t);
-}
-'''+anchor)
-    v=one(v,'struct Resolved {','struct Resolved {\n    bool gamma_color=false;\n    uint64_t gamma_frame=0;')
-    v=one(v,'        dst.copied = -1;', '''        dst.copied = -1;
-        dst.gamma_color=!src->depth && r.dst_format==6 && r.dst_faces==1;
-        dst.gamma_frame=presents_;''')
-    filt=between(d12,'    const uint32_t fmt=uint32_t(t.format);','    uint32_t aniso = (min & 1) && mipped ? level : 0;')
+    v=one(v,anchor,expand_format('VkpcHostFormat')+anchor)
+    v=track_color(v,one)
+    filt=part(d12,'    const uint32_t fmt=uint32_t(t.format);','    uint32_t aniso = (min & 1) && mipped ? level : 0;')
     anchor='    uint32_t aniso = (min & 1) && mipped && aniso_ ? level : 0;'
     v=one(v,anchor,filt+anchor)
     v=one(v,'std::clamp(t.lod_bias / 32.0f,','std::clamp(t.lod_bias / 32.0f - (material ? 0.375f : 0.0f),')
     # Pixel-space alignment of texture resolves and R/G/B/A piecewise transfer.
-    gamma=between(d12,'    static const bool gamma_decode =','    // the source factor of colour 0')
+    gamma=part(d12,'    static const bool gamma_decode =','    // the source factor of colour 0')
     v=one(v,'    if (!BindConstants(s, c)) return;', '''    c.input_shift=0;
     for(uint32_t slot=0;slot<std::min<size_t>(32,ps_info.textures.size());++slot){
         const auto& binding=ps_info.textures[slot];
@@ -115,15 +97,7 @@ bool DispatchVulkanDesktopFrame(Backend& backend,const DesktopFrameView& image){
         c.resolve_shift=(resolved->scale-1.f)*.5f;
     }
 '''+gamma+'    if (!BindConstants(s, c)) return;')
-    alias=between(d12,'static bool GammaParticlePass(const State& s) {','Target* D3D12Backend::ColorTarget(')
-    anchor='Target* VulkanBackend::ColorTarget(const State& s, uint32_t i, uint32_t height) {'
-    v=one(v,anchor,alias+anchor+'''
-    if(i==0 && GammaParticlePass(s))return EnsureTarget(Edram{1024,0,1,GammaParticlePitch(s)},false,GammaParticlePitch(s),GammaParticleHeight(s));''')
-    anchor='Target* VulkanBackend::DepthTarget(const State& s, uint32_t height) {'
-    v=one(v,anchor,anchor+'''
-    if(GammaParticlePass(s))return EnsureTarget(Edram{0,0,1,GammaParticlePitch(s)},true,GammaParticlePitch(s),GammaParticleHeight(s));''')
-    anchor='    b.scale = b.rt ? b.rt->scale : ds->scale;'
-    v=one(v,anchor,anchor+'\n    if(GammaParticlePass(s))b.scale*=2.f;')
+    v=bind_particles(v,'VulkanBackend','Edram',one)
     anchor='void VulkanBackend::Resolve(const State& s, const ResolveArgs& r) {'
     v=one(v,anchor,source(here/'next/skyline_resolve.inc')+'\n'+anchor)
     v=one(v,'if (dst.img.image) CopyResolve(*src, dst, r);','if (dst.img.image) CopyResolve(*src, dst, r, GammaSkylineResolve(s,*src,r));')
@@ -139,10 +113,10 @@ bool DispatchVulkanDesktopFrame(Backend& backend,const DesktopFrameView& image){
     v=one(v,'{"resolve", "resolve", "resolve", "blit"}','{"resolve", "resolve", "resolve", "blit", "resolve"}')
     anchor='    auto module = [&](const std::string& src, const wchar_t* profile) {'
     v=one(v,anchor,'    if(p==Pass::Skyline)defs+="#define GAMMA_SKYLINE 1\\n";\n'+anchor)
-    skyline=between(d12,'#elif defined(GAMMA_SKYLINE)','#else\n    float4 c = img.Load(int3(at, 0));')
+    skyline=part(d12,'#elif defined(GAMMA_SKYLINE)','#else\n    float4 c = img.Load(int3(at, 0));')
     anchor='#else\n    float4 c = img.Load(int3(at, 0));'
     v=one(v,anchor,skyline+anchor)
-    ramp=between(d12,'float DisplayValue(uint index, uint shift) {','#endif')
+    ramp=part(d12,'float DisplayValue(uint index, uint shift) {','#endif')
     v=one(v,'uint4 swz; float4 colour; };','''uint4 swz; float4 colour;
 #if FILTER
     uint4 display_ramp[64];

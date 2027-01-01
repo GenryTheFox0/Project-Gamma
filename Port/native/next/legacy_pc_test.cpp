@@ -1,26 +1,9 @@
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#include <d3d9.h>
+#include "legacy_pc_test.hpp"
 #include <d3d10_1.h>
 #include <d3d11_1.h>
 #include <d3dcompiler.h>
-#include <wrl/client.h>
-#include <array>
-#include <cassert>
-#include <cstdio>
-#include <cstring>
-#include <filesystem>
-#include <fstream>
-#include <iterator>
-#include <vector>
 #include "legacy_pc_sm4.hpp"
-using Microsoft::WRL::ComPtr;
 namespace fs=std::filesystem;
-static void check(HRESULT hr,const char* expr) {
-    if (FAILED(hr)) { std::fprintf(stderr,"FAIL %s HRESULT=%08lx\n",expr,hr); std::exit(2); }
-}
-#define REQUIRE(expr) check((expr),#expr)
 struct Modern {
     ComPtr<ID3D11Device1> dev;
     ComPtr<ID3D11DeviceContext1> ctx;
@@ -63,28 +46,17 @@ struct Modern {
         std::puts("PASS 64 MiB R32_UINT data SRV, 16 MiB CB, both mapping modes, range round-trip");
     }
 };
-struct Legacy {
-    ComPtr<IDirect3D9> api;
-    ComPtr<IDirect3DDevice9> dev;
-    HWND hwnd=nullptr;
+struct Legacy : Device9 {
     void init() {
-        api.Attach(Direct3DCreate9(D3D_SDK_VERSION));assert(api);
-        D3DADAPTER_IDENTIFIER9 ad{};REQUIRE(api->GetAdapterIdentifier(0,0,&ad));
-        hwnd=CreateWindowExW(0,L"STATIC",L"",WS_POPUP,0,0,32,32,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
-        assert(hwnd);
-        D3DPRESENT_PARAMETERS pp{};pp.Windowed=TRUE;pp.SwapEffect=D3DSWAPEFFECT_DISCARD;pp.hDeviceWindow=hwnd;
-        pp.BackBufferWidth=pp.BackBufferHeight=32;pp.BackBufferFormat=D3DFMT_X8R8G8B8;
-        REQUIRE(api->CreateDevice(0,D3DDEVTYPE_HAL,hwnd,D3DCREATE_HARDWARE_VERTEXPROCESSING|D3DCREATE_FPU_PRESERVE,&pp,&dev));
+        open(32,32);
         D3DCAPS9 caps{};REQUIRE(dev->GetDeviceCaps(&caps));
-        std::printf("D3D9 HAL %s VS=%04lx PS=%04lx constants=%lu VS slots=%lu PS slots=%lu textures=%lu\n",ad.Description,
+        std::printf("D3D9 HAL %s VS=%04lx PS=%04lx constants=%lu VS slots=%lu PS slots=%lu textures=%lu\n",identity.Description,
                     caps.VertexShaderVersion&65535,caps.PixelShaderVersion&65535,caps.MaxVertexShaderConst,
                     caps.MaxVertexShader30InstructionSlots,caps.MaxPixelShader30InstructionSlots,caps.MaxSimultaneousTextures);
     }
-    ~Legacy(){dev.Reset();if(hwnd)DestroyWindow(hwnd);}
 };
 int main(int argc,char** argv){
-    SetPriorityClass(GetCurrentProcess(),IDLE_PRIORITY_CLASS);
-    std::setvbuf(stdout,nullptr,_IONBF,0);
+    startTest();
     Legacy old;old.init();
     Modern devs[2];devs[0].init(false);devs[1].init(true);
     if(argc==1)return 0;

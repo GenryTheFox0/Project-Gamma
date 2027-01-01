@@ -15,8 +15,8 @@ The installed XDK symbol sets 84933976 and C15CD8D3 agree on the layout
 of XAUDIODRVPERFCOUNTER for ordinal 509, selector 0 at 828B39C0. Only
 the derived ABI and real Windows measurements enter the executable.
 
-Run audit/check_mixer_pc.py for differential tests against local title
-functions, then audit/check_mixer_perf.py for bounds and concurrency.
+Run python -m audit.check_mixer_pc for differential tests against local title
+functions, then python -m audit.check_mixer_perf for bounds and concurrency.
 """
 
 
@@ -43,6 +43,19 @@ KERNEL_EXPORT(0x1FD, XAudioQueryDriverPerformance) { return static_cast<uint32_t
     jobs['audio/xaudio2'] = put('mixer_pc_output.cpp', endpoint)
 
 
+def hook(unit, function, call, result, one):
+    """Let the PC routine answer a title function when it accepts the arguments."""
+    point = f'PPC_FUNC(__imp__sub_{function}) {{'
+    return one(unit, point, point + f'''
+    {{
+        {result};
+        if ({call}) {{
+            ctx.r[3] = {result.split()[1]};
+            return;
+        }}
+    }}''')
+
+
 def adapt(here, jobs, source, put, one):
     client = source(jobs['+client'])
     routes = source(jobs['ppc65'])
@@ -50,15 +63,7 @@ def adapt(here, jobs, source, put, one):
     if '828BA1F0 bl 0x828CA5A8' not in pcm or '828C7948 vupkhsh128' not in pcm:
         raise RuntimeError('Expected the corrected USA PCM16 source')
     pcm = 'extern "C" bool GammaPcPcm(unsigned,unsigned*);\n' + pcm
-    point = 'PPC_FUNC(__imp__sub_828CA5A8) {'
-    pcm = one(pcm, point, point + '''
-    {
-        unsigned consumed;
-        if (GammaPcPcm(unsigned(ctx.r[3]), &consumed)) {
-            ctx.r[3] = consumed;
-            return;
-        }
-    }''')
+    pcm = hook(pcm, '828CA5A8', 'GammaPcPcm(unsigned(ctx.r[3]), &consumed)', 'unsigned consumed', one)
     from gamma_workspace import build_root
     effects = source(jobs.get('ppc67', build_root() / 'source/xexrecomp_port/generated/game/ppc_recomp.67.cpp'))
     point = '#include "ppc_recomp_shared.h"'
@@ -82,15 +87,8 @@ extern "C" bool GammaPcSubmit(uint32_t,uint32_t,uint32_t*);
         ctx.r[3] = 0;
         return;
     }''')
-    point = 'PPC_FUNC(__imp__sub_828AF370) {'
-    routes = one(routes, point, point + '''
-    {
-        uint32_t result;
-        if (GammaPcSubmit(uint32_t(ctx.r[3]), uint32_t(ctx.r[4]), &result)) {
-            ctx.r[3] = result;
-            return;
-        }
-    }''')
+    routes = hook(routes, '828AF370', 'GammaPcSubmit(uint32_t(ctx.r[3]), uint32_t(ctx.r[4]), &result)',
+                  'uint32_t result', one)
     point = '#include "pc_locks.hpp"'
     client = one(client, point, point + '\n' + source(here/'mixer_pc.hpp').removeprefix('#pragma once\n')
                  + '\n' + source(here/'mixer_pc.inc') + '\n' + source(here/'mixer_pc.pcm.inc')

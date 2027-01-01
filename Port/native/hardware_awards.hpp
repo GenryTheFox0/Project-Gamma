@@ -226,14 +226,18 @@ void Publish(const Times& times) {
     g_loaded = true;
 }
 
+void ForgetUnlocks() {
+    g_loaded = false;
+    g_new.clear();toastReady.store(false,std::memory_order_release);
+    for (auto& a : g_list) a.unlocked = 0;
+}
+
 uint32_t LoadProfile() {
     if (!LoadSpa()) return ERROR_INVALID_DATA;
     auto file = ProfilePath();
     if (file != g_profile) {
         g_profile.swap(file);
-        g_loaded = false;
-        g_new.clear();toastReady.store(false,std::memory_order_release);
-        for (auto& a : g_list) a.unlocked = 0;
+        ForgetUnlocks();
     }
     if (g_loaded) return kErrorSuccess;
     Times times;
@@ -335,9 +339,7 @@ void ResetAchievements() {
 void UseAchievementsFile(const std::string& path) {
     std::lock_guard lock(g_lock);
     g_override = path;
-    g_loaded = false;
-    g_new.clear();toastReady.store(false,std::memory_order_release);
-    for (auto& item : g_list) item.unlocked = 0;
+    ForgetUnlocks();
 }
 }  // namespace xam
 

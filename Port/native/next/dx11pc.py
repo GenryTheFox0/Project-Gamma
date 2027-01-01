@@ -1,5 +1,7 @@
 """Native PC D3D11 overlay. Keep the queue's standard Present fallback."""
 import sys
+from gamma_fx import bind_particles
+from renderer_text import average_four,expand_format,linear_gamma,stop_after
 
 def dxbc(sh,one):
     # DXBC has no descriptor heap. Its b4 already carries the post-filter
@@ -7,12 +9,7 @@ def dxbc(sh,one):
     return one(sh,'''    return float4(c[m & 7], c[(m >> 3) & 7], c[(m >> 6) & 7], c[(m >> 9) & 7]);''','''    float4 ft = float4(c[m & 7], c[(m >> 3) & 7], c[(m >> 6) & 7], c[(m >> 9) & 7]);
     uint pwl = m >> 16;
     [branch] if (pwl != 0u) {
-        float4 u = saturate(ft) * 255.0;
-        float4 a = step(64.0, u), b = step(96.0, u), d = step(192.0, u);
-        float4 slope = 1.0 + a + 2.0*b + 4.0*d;
-        float4 x = u * slope - (64.0*a + 192.0*b + 768.0*d);
-        float4 linearColor = (x + trunc(x*slope*(1.0/1024.0))) * (1.0/1023.0);
-        ft = select((uint4(1,2,4,8) & pwl) != 0u,linearColor,ft);
+'''+linear_gamma('trunc')+'''        ft = select((uint4(1,2,4,8) & pwl) != 0u,linearColor,ft);
     }
     return ft;''')
 
@@ -46,12 +43,7 @@ namespace gpu {''')
     d=one(d,'void D3D11Backend::ApplySettings() {','void D3D11Backend::ApplySettings() {\n    desktop_aniso_ = gamma_menu::Filter();')
     d=filters(d,one)
     d=d.replace('HostTextureFormat(t)','GammaTextureFormat(t)')
-    d=one(d,'Texture* D3D11Backend::EnsureTexture(','''static DXGI_FORMAT GammaTextureFormat(const xenos::TextureFetch& t) {
-    if(t.format==xenos::TexFormat::k_16_16_16_16_EXPAND && !std::getenv("GAMMA_QA_FIXED_EXPAND"))
-        return DXGI_FORMAT_R16G16B16A16_FLOAT;
-    return HostTextureFormat(t);
-}
-Texture* D3D11Backend::EnsureTexture(''')
+    d=one(d,'Texture* D3D11Backend::EnsureTexture(',expand_format('GammaTextureFormat')+'''Texture* D3D11Backend::EnsureTexture(''')
     d=one(d,'        swizzles[i] = Swizzle(xenos::DecodeTextureFetch(fetch));','''        swizzles[i] = Swizzle(xenos::DecodeTextureFetch(fetch));
         static const bool pwl = !std::getenv("GAMMA_QA_RAW_COLOUR");
         const uint32_t signs = (fetch[0] >> 2) & 255u;
@@ -61,18 +53,7 @@ Texture* D3D11Backend::EnsureTexture(''')
                 if(src<4 && ((signs>>(2*src))&3u)==3u)swizzles[i]|=1u<<(16+c);
             }
         }''')
-    fx=source(here/'gamma_fx.py')
-    helper=fx[fx.index('static bool GammaParticlePass'):fx.index('Target* D3D12Backend::ColorTarget',fx.index('static bool GammaParticlePass'))]
-    marker='Target* D3D11Backend::ColorTarget(const State& s, uint32_t i, uint32_t height) {'
-    d=one(d,marker,helper+marker+'''
-    if(i==0 && GammaParticlePass(s))
-        return EnsureTarget(Edram{1024,0,1,GammaParticlePitch(s)},false,GammaParticlePitch(s),GammaParticleHeight(s));''')
-    marker='Target* D3D11Backend::DepthTarget(const State& s, uint32_t height) {'
-    d=one(d,marker,marker+'''
-    if(GammaParticlePass(s))
-        return EnsureTarget(Edram{0,0,1,GammaParticlePitch(s)},true,GammaParticlePitch(s),GammaParticleHeight(s));''')
-    marker='    b.scale = b.rt ? b.rt->scale : ds->scale;'
-    d=one(d,marker,marker+'\n    if(GammaParticlePass(s)) b.scale*=2.f;')
+    d=bind_particles(d,'D3D11Backend','Edram',one)
     r='void D3D11Backend::Resolve(const State& s, const ResolveArgs& r) {'
     d=one(d,r,source(here/'next/skyline_resolve.inc')+'\n'+r)
     d=one(d,'if (dst.tex) CopyResolve(*src, dst, r);','if (dst.tex) CopyResolve(*src, dst, r, GammaSkylineResolve(s,*src,r));')
@@ -86,21 +67,12 @@ Texture* D3D11Backend::EnsureTexture(''')
     [branch] if(swz.y!=0u) {
         uint w,h;
         img.GetDimensions(w,h);
-        int2 last=int2(w,h)-1;
-        int2 lo=min(2*at,last),hi=min(lo+1,last);
-        c=(img.Load(int3(lo,0))+img.Load(int3(hi.x,lo.y,0))+
-           img.Load(int3(lo.x,hi.y,0))+img.Load(int3(hi,0)))*0.25;
+        '''+average_four('c')+'''
     } else c = img.Load(int3(at, 0));''')
     d=one(d,'    ShowFrame(t);', '''    ShowFrame(t);
     if((presents_==0 || presents_%600==0) && std::getenv("GAMMA_QA_MUTE"))
         LOGR("PC graphics: D3D11 frame=%llu source=%08X size=%ux%u scale=%.3f", (unsigned long long)presents_+1,t.base,t.width,t.height,double(scale_));
-    static const char* qa_time = std::getenv("GAMMA_QA_MUTE") ? std::getenv("GAMMA_QA_STOP") : nullptr;
-    if(qa_time && std::atoi(qa_time)>0){
-        static const auto start=GetTickCount64();
-        if(GetTickCount64()-start>1000ull*std::atoi(qa_time)){
-            PostMessageW(static_cast<HWND>(app::Window()),WM_CLOSE,0,0);qa_time=nullptr;
-        }
-    }''')
+'''+stop_after(guard=''))
     from next.dx11pc_display import display
     d=display(here,d,source(jobs['gpu/d3d12']),source,one)
     warm=one(source(here/'next/dx11pc_warm.inc'),'// DX11_SHADER_RECIPES',

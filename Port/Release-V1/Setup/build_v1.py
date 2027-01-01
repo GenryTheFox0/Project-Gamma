@@ -38,7 +38,7 @@ def launcher():
          'Body':ROOT/'Launcher/Fonts/RobotoCondensed-500.ttf'}
     refs=['System.IO.Compression.dll','System.Drawing.dll','System.Windows.Forms.dll','System.dll','System.Core.dll',
           CSC.parent/'WPF/PresentationCore.dll',CSC.parent/'WPF/WindowsBase.dll']
-    compile_exe(exe,refs,[src/(a+'.cs') for a in ('Settings','Launcher','Window','Verify','Pages','Library','Soundtrack','HD')],res,res['Fist'])
+    compile_exe(exe,refs,[src/(a+'.cs') for a in ('Settings','Launcher','Window','Verify','Pages','Library','Soundtrack','HD','Layout')]+[HERE.parents[1]/'Studio/Canvas.cs'],res,res['Fist'])
     return exe
 def delta(old,new,path):
     generator=WORK/'Delta.exe'

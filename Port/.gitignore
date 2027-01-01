@@ -1,4 +1,5 @@
 Candidate/
+Candidate-Europe/
 native/out/
 native/assets/
 SDK/addresses.bin
@@ -24,3 +25,5 @@ SDK/Symbols/*.tsv
 *.pfx
 .env*
 /out/
+/out-eu/
+/QA/

@@ -12,28 +12,23 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Project GAMMA")]
 [assembly: AssemblyCompany("GenryTheFox")]
 [assembly: AssemblyVersion("1.0.2.0")]
-partial class Launcher : Form {
-    const int W=1080,H=746;
-    const int Start=56,End=538;
+partial class Launcher : DrawnWindow {
+    const int Start=56;
+    // The settings page has three columns. They share the extra width.
+    int Third{get{return wide/3;}}
+    int End{get{return 538+2*Third;}}
     static Color C(int rgb){return Color.FromArgb(255,rgb>>16,(rgb>>8)&255,rgb&255);}
     static readonly Color Ink=C(0x0d1110),Paper=C(0xf0f4eb),Lime=C(0xc0fa3d),Mid=C(0xa6b1aa),
-        Dim=C(0x738079),Card=C(0x1d2422),Over=C(0x29332e),Rule=C(0x303935);
+        Dim=C(0x8a9890),Card=C(0x1d2422),Over=C(0x29332e),Rule=C(0x303935);
     Graphics g;
     Choices s;
     string baseline;
-    bool proof,dragging,keyboard;
-    int hover=-1,focus=10,menu=0,index=0;
-    float scale=1;
+    bool proof,dragging;
+    int menu=0,index=0,shift=0;
     IntPtr active;
     Timer timer=new Timer();
     string notice="";
     DateTime deadline;
-    sealed class HitBox {
-        public int id;
-        public Rectangle box;
-        public HitBox(int i,Rectangle r){id=i;box=r;}
-    }
-    readonly List<HitBox> hits=new List<HitBox>();
     PrivateFontCollection fonts=new PrivateFontCollection();
     readonly List<IntPtr> allocated=new List<IntPtr>();
     FontFamily title,body;
@@ -41,19 +36,14 @@ partial class Launcher : Form {
     readonly Dictionary<string,Font> faces=new Dictionary<string,Font>();
     static Stream Asset(string name){return Assembly.GetExecutingAssembly().GetManifestResourceStream(name);}
     void FontAsset(string name){
-        using(var st=Asset(name))using(var b=new BinaryReader(st)){
-            var raw=b.ReadBytes((int)st.Length);
-            var p=Marshal.AllocCoTaskMem(raw.Length);allocated.Add(p);
-            Marshal.Copy(raw,0,p,raw.Length);
-            fonts.AddMemoryFont(p,raw.Length);
-        }
+        allocated.Add(Canvas.AddFont(fonts,Asset(name)));
     }
     internal Launcher(bool testing){
-        proof=testing;
+        proof=testing;focus=10;
         Gamma.Displays();s=new Choices(Gamma.Config);baseline=s.Fingerprint();
         Text="Project GAMMA";BackColor=Ink;DoubleBuffered=true;KeyPreview=true;
         FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.CenterScreen;
-        AutoScaleMode=AutoScaleMode.None;
+        AutoScaleMode=AutoScaleMode.None;ResizeRedraw=true;
         using(var i=Asset("Fist")){
             Icon=new Icon(i);
             i.Position=0;
@@ -78,8 +68,15 @@ partial class Launcher : Form {
         foreach(var f in fonts.Families){if(f.Name.StartsWith("Oswald"))title=f;else if(f.Name.StartsWith("Roboto"))body=f;}
         if(title==null||body==null)throw new InvalidDataException("GAMMA fonts");
         var area=Screen.PrimaryScreen.WorkingArea;
-        using(var ctx=CreateGraphics())scale=Math.Min(1.7f,Math.Min(ctx.DpiX/96f,Math.Min((area.Width-16f)/W,(area.Height-18f)/H)));
-        ClientSize=new Size((int)Math.Round(W*scale),(int)Math.Round(H*scale));
+        using(var ctx=CreateGraphics())dpi=ctx.DpiX/96f;
+        float start=Math.Min(1.7f,Math.Min(dpi,Math.Min((area.Width-16f)/BaseW,(area.Height-18f)/BaseH)));
+        float least=Math.Min(start,.75f*dpi);
+        ClientSize=new Size((int)Math.Round(BaseW*start),(int)Math.Round(BaseH*start));
+        if(!proof){
+            Arrange(ClientSize);
+            MinimumSize=new Size((int)(BaseW*least),(int)(BaseH*least));
+            if(s.full)WindowState=FormWindowState.Maximized;
+        }
         InitLibrary();
         if(!proof){
             active=Gamma.GameWindow();
@@ -111,22 +108,12 @@ partial class Launcher : Form {
         return f;
     }
     void Box(Color c,int x,int y,int w,int h,int r=0){
-        if(w<=0||h<=0)return;
-        using(var b=new SolidBrush(c)){
-            if(r==0){g.FillRectangle(b,x,y,w,h);return;}
-            using(var path=new GraphicsPath()){
-                int d=r*2;
-                path.AddArc(x,y,d,d,180,90);path.AddArc(x+w-d,y,d,d,270,90);
-                path.AddArc(x+w-d,y+h-d,d,d,0,90);path.AddArc(x,y+h-d,d,d,90,90);
-                path.CloseFigure();g.FillPath(b,path);
-            }
-        }
+        if(w>0&&h>0)Canvas.Box(g,c,x,y,w,h,r);
     }
-    void RuleAt(int x,int y,int x1,int y1,Color c,float width=1){
-        using(var pen=new Pen(c,width)){g.DrawLine(pen,x,y,x1,y1);}
-    }
+    void RuleAt(int x,int y,int x1,int y1,Color c,float width=1){Canvas.Line(g,c,x,y,x1,y1,width);}
     void Dot(Color c,int x,int y,int r){using(var b=new SolidBrush(c))g.FillEllipse(b,x-r,y-r,2*r,2*r);}
     void Label(string str,int x,int y,int w,int h,int size,Color c,bool bold=false,int alignment=0){
+        AddText(str,x+left,y+shift,w,h);
         using(var b=new SolidBrush(c))using(var f=(StringFormat)StringFormat.GenericTypographic.Clone()){
             f.Alignment=(StringAlignment)alignment;f.LineAlignment=StringAlignment.Center;
             f.FormatFlags|=StringFormatFlags.NoWrap;f.Trimming=StringTrimming.EllipsisCharacter;
@@ -135,10 +122,27 @@ partial class Launcher : Form {
             g.DrawString(str,face,b,new RectangleF(x,y,w,h),f);
         }
     }
-    bool Hot(int id,int x,int y,int w,int h){
-        hits.Add(new HitBox(id,new Rectangle(x,y,w,h)));
-        if(keyboard&&focus==id)RuleAt(x+6,y+h-2,x+w-6,y+h-2,Lime,2);
-        return hover==id||(keyboard&&focus==id);
+    // Without a name, the text drawn inside the control names it.
+    bool Hot(int id,int x,int y,int w,int h,string name=null,bool icon=false){
+        var z=AddZone(id,x+left,y+shift,w,h,name);
+        z.icon=icon;Describe(z);
+        return Lit(id);
+    }
+    void Describe(Zone z){
+        int id=z.id;bool on=false;
+        if(menu!=0&&id>=100&&id<150){z.role=AccessibleRole.ListItem;on=menu==3?id-100==s.lang:menu==30?id-101==s.screen:Gamma.Order[id-100]==s.scene;}
+        else if(id>=12&&id<=16){z.role=AccessibleRole.PageTab;on=page==id-12;}
+        else if(id>=130&&id<135){z.role=AccessibleRole.PageTab;on=awardPage==id-130;}
+        else if(id>=20&&id<=22){z.role=AccessibleRole.RadioButton;on=s.renderer==id-20;}
+        else if(id>=120&&id<=125){z.role=AccessibleRole.RadioButton;on=s.profile==id-119;}
+        else if(id==44){z.role=AccessibleRole.CheckButton;on=s.sync;}
+        else if(id==145&&hdPresent){z.role=AccessibleRole.CheckButton;on=hdEnabled;}
+        else if(id==3||id==30||id==31){z.role=AccessibleRole.ButtonDropDown;z.state=AccessibleStates.HasPopup;}
+        else if(id==41){z.role=AccessibleRole.Slider;z.value=s.fps+" FPS";}
+        else if(id==81){z.role=AccessibleRole.Slider;z.value=s.volume+"%";}
+        else if(id==83){z.role=AccessibleRole.Slider;z.value=previewTime/60+":"+(previewTime%60).ToString("00");}
+        else if(id>=50&&id<=52||id>=70&&id<74)z.role=AccessibleRole.Link;
+        if(on)z.state=z.role==AccessibleRole.RadioButton||z.role==AccessibleRole.CheckButton?AccessibleStates.Checked:AccessibleStates.Selected;
     }
     void Glyph(int x,int y,int what,Color c){
         using(var p=new Pen(c,1.8f)){
@@ -159,6 +163,13 @@ partial class Launcher : Form {
                 g.DrawBezier(p,x+16,y+2,x+26,y+5,x+15,y+14,x+10,y+18);
             }else if(what==5){
                 g.DrawLine(p,x+4,y+16,x+16,y+4);g.DrawLine(p,x+5,y+4,x+16,y+4);g.DrawLine(p,x+16,y+4,x+16,y+15);
+            }else if(what==6||what==7){
+                // Four corners that point out (enter full screen) or in (leave it).
+                for(int i=0;i<4;i++){
+                    int dx=i%2==0?1:-1,dy=i<2?1:-1,cx=x+7-7*dx,cy=y+7-7*dy;
+                    if(what==7){cx+=5*dx;cy+=5*dy;dx=-dx;dy=-dy;}
+                    g.DrawLines(p,new[]{new Point(cx+5*dx,cy),new Point(cx,cy),new Point(cx,cy+5*dy)});
+                }
             }else {
                 g.DrawLine(p,x+5,y+8,x+10,y+13);g.DrawLine(p,x+10,y+13,x+15,y+8);
             }
@@ -171,7 +182,7 @@ partial class Launcher : Form {
     }
     void Picker(int id,int x,int w,string caption,string value){
         Label(caption,x,411,w,28,17,Mid);
-        bool hot=Hot(id,x,450,w,49);
+        bool hot=Hot(id,x,450,w,49,caption+" "+value);
         Box(hot||menu==id?Over:Card,x,450,w,49,6);
         Label(value,x+17,449,w-58,49,20,Paper);
         Glyph(x+w-37,464,0,hot?Lime:Mid);
@@ -179,21 +190,23 @@ partial class Launcher : Form {
     int Knob(int fps){return Start+(int)Math.Round((fps-30)*(End-Start)/210.0);}
     void Video(){
         Label(L("Рендер","Renderer","Renderizador","Renderizador","Rendu"),48,411,340,28,17,Mid);
-        Box(Card,48,450,358,49,6);
+        int step=117+Third/3,two=2*Third;
+        Box(Card,48,450,358+Third,49,6);
         for(int i=0;i<3;i++){
-            int x=52+117*i;
-            bool on=s.renderer==i,over=Hot(20+i,x,453,116,43);
-            if(on||over)Box(on?C(0x343f2b):Over,x,454,116,41,4);
-            Label(Gamma.Renderers[i],x,451,116,45,18,on?Lime:over?Paper:Mid,false,1);
+            int x=52+step*i;
+            bool on=s.renderer==i,over=Hot(20+i,x,453,step-1,43);
+            if(on||over)Box(on?C(0x343f2b):Over,x,454,step-1,41,4);
+            Label(Gamma.Renderers[i],x,451,step-1,45,18,on?Lime:over?Paper:Mid,false,1);
         }
-        Picker(30,430,292,L("Экран","Display mode","Pantalla","Tela","Écran"),Output(s.screen,true));
-        Picker(31,747,285,L("Разрешение 3D","3D resolution","Resolución 3D","Resolução 3D","Résolution 3D"),Gamma.Scene[s.scene]);
+        Picker(30,430+Third,292+Third,L("Экран","Display mode","Pantalla","Tela","Écran"),Output(s.screen,true));
+        Picker(31,747+two,285+wide-two,L("Разрешение 3D","3D resolution","Resolución 3D","Resolução 3D","Résolution 3D"),Gamma.Scene[s.scene]);
         string hz=Gamma.desktopRate+Freq();
-        Label(Gamma.desktopX+" × "+Gamma.desktopY+"  ·  "+hz,551,412,170,28,14,Dim,false,2);
-        Label(L("Лимит кадров","Frame rate limit","Límite de FPS","Limite de FPS","Limite d’images"),48,524,190,33,19,Paper);
+        Label(Gamma.desktopX+" × "+Gamma.desktopY+"  ·  "+hz,551+two,412,170,28,14,Dim,false,2);
+        string limit=L("Лимит кадров","Frame rate limit","Límite de FPS","Limite de FPS","Limite d’images");
+        Label(limit,48,524,190,33,19,Paper);
         bool target=Hot(40,234,524,221,33);
         Label(L("Как у монитора","Match display","Igualar pantalla","Usar monitor","Suivre l’écran")+"  "+hz,234,524,221,33,16,target?Paper:Lime);
-        bool h=Hot(41,43,560,511,46);
+        bool h=Hot(41,43,560,511+two,62,limit);
         int px=Knob(s.fps);
         Box(C(0x3c4741),Start,579,End-Start,6,3);Box(Lime,Start,579,Math.Max(6,px-Start),6,3);
         foreach(int point in new[]{30,60,120,165,200,240}){
@@ -202,20 +215,24 @@ partial class Launcher : Form {
             Label(point.ToString(),x-20,595,40,28,14,point==s.fps?Lime:Mid,false,1);
         }
         Dot(Ink,px,582,12);Dot(h||dragging?Paper:Lime,px,582,9);Dot(Ink,px,582,3);
+        Place(two,0,()=>Rate(limit));
+    }
+    void Rate(string limit){
         Box(Card,566,560,156,46,5);
         for(int i=0;i<2;i++){
             int x=566+i*120;
-            var col=Hot(42+i,x,560,36,46)?Lime:Mid;
+            var col=Hot(42+i,x,560,36,46,limit+(i==0?" −1":" +1"))?Lime:Mid;
             RuleAt(x+12,583,x+24,583,col,2);if(i==1)RuleAt(x+18,577,x+18,589,col,2);
         }
         Label(s.fps+" FPS",600,558,88,47,20,Paper,true,1);
         Label(SyncName(),747,525,286,31,17,Mid);
-        bool sync=Hot(44,747,560,285,46);
-        Box(sync?Over:Card,747,560,285,46,5);
+        bool sync=Hot(44,747,560,285+wide-2*Third,46,SyncName());
+        Box(sync?Over:Card,747,560,285+wide-2*Third,46,5);
         Label(s.sync?L("Включена","On","Activada","Ligada","Activée"):L("Выключена","Off","Desactivada","Desligada","Désactivée"),765,559,165,46,18,Paper);
-        Box(s.sync?Lime:C(0x516058),967,572,46,22,11);Dot(s.sync?Ink:Paper,s.sync?1001:979,583,8);
+        int knob=wide-2*Third;
+        Box(s.sync?Lime:C(0x516058),967+knob,572,46,22,11);Dot(s.sync?Ink:Paper,(s.sync?1001:979)+knob,583,8);
         if(s.sync&&s.fps>(s.screen>0?Gamma.Hz[s.screen]:Gamma.desktopRate))
-            Label(L("V-Sync ограничивает частоту экрана","V-Sync limits output to the display","V-Sync limita la salida","V-Sync limita a saída","La V-Sync limite le débit"),747,608,286,26,15,C(0xe4c38b));
+            Label(L("V-Sync ограничивает частоту экрана.","V-Sync limits output to the display.","V-Sync limita la salida.","V-Sync limita a saída.","La V-Sync limite le débit."),747,608,286,26,15,C(0xe4c38b));
     }
 }
 

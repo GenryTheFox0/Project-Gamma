@@ -1,20 +1,13 @@
 // Test only the PCM interfaces. The decoder, file reader and audio device
 // are never opened. Any unexpected request for actual compressed input fails.
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#include <array>
-#include <cassert>
-#include <cstdio>
-#include <random>
-#include <vector>
+#include "test_headers.hpp"
 #include "mix.h"
 #include "kernel/exports.h"
 constexpr uint32_t first=0x10000, extent=0x20000, driver=first+64, owner=first+1024;
 constexpr uint32_t destination=first+0x8000, baseRing=first+0x4000, sp=0x3f000;
 constexpr uint32_t bufferSize=first+512, cursorOut=first+516;
+#include "test_guest_block.hpp"
 namespace kernel {
-uint8_t* g_base;
 ExportFn api[600]{};
 void RegisterExport(Library lib,uint32_t ordinal,ExportFn fn) {
     assert(lib==Library::Kernel && ordinal<600);
@@ -46,10 +39,7 @@ using namespace gamma_formats;
 std::mt19937 rng(6534);
 unsigned offset,amount,requests;
 std::array<PPCFunc*,300> imports;
-PPC_FUNC(sub_8278EB80) { std::abort(); }
-PPC_FUNC(__imp__sub_8278ED28) { std::abort(); }
-PPC_FUNC(sub_8278E3B0) { std::abort(); }
-PPC_FUNC(local_sub_82738BA0) { std::abort(); }
+// unused routines
 PPC_FUNC(sub_827A9D88) {
     // The test feeds the same completed output region into both readers.
     W32(uint32_t(ctx.r[5]),offset);
@@ -73,12 +63,8 @@ auto call(PPCFunc* routine,bool query) {
     assert(ctx.r[1]==sp);
     return uint32_t(ctx.r[3]);
 }
-using Area=std::array<uint8_t,extent>;
-void save(Area& area) { std::memcpy(area.data(),g_base+first,extent); }
-void restore(const Area& area) { std::memcpy(g_base+first,area.data(),extent); }
-void verify(const Area& expected) {
-    assert(!std::memcmp(expected.data(),g_base+first,extent));
-}
+using Block=GuestBlock<first,extent>;
+using Area=Block::State;
 void endpoint() {
     std::array<uint8_t,6160> planes;
     std::array<float,1540> expected,actual;
@@ -113,8 +99,8 @@ void writers() {
                 c->write=write;c->read=read;c->enabled=true;c->output_valid=true;
             }
             std::memset(g_base+baseRing-16,0x6a,blocks*256+32);
-            save(before); originalRun(a); save(expected);
-            restore(before); Run(b); verify(expected);
+            Block::save(before); originalRun(a); Block::save(expected);
+            Block::restore(before); Run(b); Block::expect(expected);
             assert(a.write==b.write && a.read==b.read && a.output_valid==b.output_valid &&
                    a.pcm_at==b.pcm_at && a.pcm==b.pcm);
             ++tests;
@@ -134,21 +120,21 @@ void readers() {
         for(offset=0;offset<ringBytes;offset+=256)for(amount=0;amount<=ringBytes;amount+=256) {
             W32(driver+220,streams);
             std::memset(g_base+destination-16,0xea,3*ringBytes+32);
-            save(before);
+            Block::save(before);
             assert(!call(original_read,false));
-            save(expected); restore(before);
-            assert(!call(native_read,false)); verify(expected);
+            Block::save(expected); Block::restore(before);
+            assert(!call(native_read,false)); Block::expect(expected);
             assert(R32(bufferSize)==amount*streams);
             ++cases;
         }
-    save(before);
+    Block::save(before);
     assert(!GammaXmaCopyLane(3,3,owner,destination,0,256));
     assert(!GammaXmaCopyLane(2,0,owner,destination,1792,512));
     assert(!GammaXmaCopyLane(1,0,owner,baseRing+32,0,256));
     assert(!GammaXmaCopyLane(1,0,owner,0xffffff00u,0,512));
     assert(!GammaXmaCopyLane(1,0,owner,first+extent-16,0,512));
     assert(!GammaXmaCopyLane(1,0,owner,owner,0,512));
-    verify(before);
+    Block::expect(before);
     std::printf("PASS 827AAC40: %u exact transfers, 1..3 streams, wraps and original fallback, invalid spans untouched\n",cases);
 }
 void positions() {
@@ -169,14 +155,14 @@ void positions() {
         for(unsigned write=0;write<8;++write) {
             c.packet=rng()%512;c.bit=rng()%16384;
             auto init=[&](){c.read=read;c.write=write;c.enabled=enabled;c.output_valid=valid;requests=0;};
-            init(); save(before);
+            init(); Block::save(before);
             const auto code=call(original_query,true);
             assert(requests==4);
             const uint32_t originalRead=c.read, originalWrite=c.write;
             const bool originalValid=c.output_valid;
-            save(expected); restore(before); init();
+            Block::save(expected); Block::restore(before); init();
             assert(code==call(native_query,true));
-            verify(expected);
+            Block::expect(expected);
             assert(requests==(enabled?4u:0u) && originalRead==c.read && originalWrite==c.write && originalValid==c.output_valid);
             ++cases;
         }

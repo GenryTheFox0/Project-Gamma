@@ -1,14 +1,6 @@
 // Isolated differential probe. The generated US display and D3D entry
 // bodies run as built. A recorder replaces the last GPU/Win32 handoff.
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#include <algorithm>
-#include <array>
-#include <bit>
-#include <cassert>
-#include <cstdio>
-#include <random>
+#include "test_headers.hpp"
 #include "app/app.h"
 #include "kernel/exports.h"
 #include "gpu/state.h"

@@ -1,6 +1,6 @@
 """Verify the building models actually present in the shared city dataset.
 
-python -B next/distance_zones.py --work <private QA directory>
+python -B -m next.distance_zones --work <private QA directory>
 Produces a CSV of the real 17x7 zone grid, plus a table containing only
 numeric identifiers and extents. No installation assets are modified.
 """
@@ -10,20 +10,14 @@ import hashlib
 import json
 from pathlib import Path
 import struct
-import sys
 import zlib
 
-root=Path(__file__).resolve().parents[3]
-sys.path[:0]=[str(root/'source/pc2008_mod/tools'),str(root/'source/ci')]
+from next.dataset_index import DATA_PATHS,read_index
 from xbox_dataset_slots import decode_slot
-from audit_hulk_pc_x360_ui_assets import parse_index
 
 
 def verify(folder):
-    p=parse_index((folder/'index.ind').read_bytes())
-    assert p['endianness']=='big'
-    index={g.lower():{int(rec['hash'],16):(rec['offset'],rec['size'],rec['reserved'])
-                      for rec in lst} for g,lst in p['groups'].items()}
+    index=read_index(folder)
     def resource(group,key):
         i,n,reserved=index[group][key]
         assert not reserved
@@ -101,13 +95,11 @@ def main():
     p.add_argument('--work',type=Path,required=True)
     args=p.parse_args()
     d=args.work.resolve()
-    roots=[root/'Beta4/Play/RU_Game/data/xenon',
-           root/'Beta4/Play/TRG/Base/IncredibleHulk/games/incredible_hulk/game/data/xenon']
-    if any((path.resolve()==d or path.resolve() in d.parents) for path in roots):
+    if any((path.resolve()==d or path.resolve() in d.parents) for path in DATA_PATHS):
         raise ValueError('Use a private working directory')
     d.mkdir(parents=True,exist_ok=True)
-    report,rows,pairs=verify(roots[0])
-    assert (report,rows,pairs)==verify(roots[1])
+    report,rows,pairs=verify(DATA_PATHS[0])
+    assert (report,rows,pairs)==verify(DATA_PATHS[1])
     assert len(pairs)==57 and report['eligible_instances']==1177
     with (d/'city_lod.csv').open('w',encoding='utf-8',newline='') as f:
         out=csv.writer(f)

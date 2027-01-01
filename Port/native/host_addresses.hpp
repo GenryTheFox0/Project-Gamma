@@ -71,6 +71,13 @@ static DWORD DataProtection(uint32_t request) {
     }
 }
 
+static uint32_t ReportMapping(const void* where, size_t bytes, uint32_t& base, uint32_t& size) {
+    base = TitleOffset(where);
+    size = uint32_t(bytes);
+    ChangedMapping();
+    return 0;
+}
+
 static uint32_t BindPrivate(uint32_t& base, uint32_t& size, uint32_t type, uint32_t protect, bool stack = false) {
     const bool large = base ? base >= kLargeBase : (type & kMemLargePages) != 0;
     const auto lo = stack ? kStackBase : (large ? kLargeBase : kVirtualBase);
@@ -126,10 +133,7 @@ static uint32_t BindPrivate(uint32_t& base, uint32_t& size, uint32_t type, uint3
     gaps.erase(it);
     gaps.merge(split);
     if (!stack && (flags & MEM_COMMIT)) pcVirtualPages += bytes / kPage;
-    base = TitleOffset(where);
-    size = uint32_t(bytes);
-    ChangedMapping();
-    return 0;
+    return ReportMapping(where, bytes, base, size);
 }
 
 static uint32_t ReturnPlaceholder(const NativeRegion& region, uint32_t& base, uint32_t& size) {
@@ -159,10 +163,7 @@ static uint32_t ReturnPlaceholder(const NativeRegion& region, uint32_t& base, ui
         gaps.erase(std::next(left), right);
     }
     if (base < kStackBase) pcVirtualPages -= region.CommitSize / kPage;
-    base = TitleOffset(region.AllocationBase);
-    size = uint32_t(bytes);
-    ChangedMapping();
-    return 0;
+    return ReportMapping(region.AllocationBase, bytes, base, size);
 }
 
 static uint32_t ChangeCommit(const NativeRegion& region, uint32_t& base, uint32_t& size, bool commit) {

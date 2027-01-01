@@ -1,34 +1,9 @@
 """Offline tests for the next desktop candidate. Never imports the game builder."""
-import argparse
-import json
-import os
-from pathlib import Path
-import shutil
-import subprocess as sp
-import tempfile
+from next.graphics import adapt
+from source_edit import one,part,source
+from test_bench import NATIVE as native,RUNTIME as sdk,compiler,include,overlay,refused,scratch,syntax_requested
 
-from graphics import adapt
-
-here=Path(__file__).resolve().parent
-native=here.parent
-root=native.parents[1]
-sdk=root/'build/_deps/hulk_xex_sdk-src/runtime'
 tmp={}
-
-
-def source(path):
-    return Path(path).read_text(encoding='utf-8-sig')
-
-
-def one(text,old,new):
-    if text.count(old)!=1:
-        raise RuntimeError(f'Expected unique marker {old!r}, found {text.count(old)}')
-    return text.replace(old,new)
-
-
-def part(text,a,b):
-    i=text.index(a)
-    return text[i:text.index(b,i)]
 
 
 def put(name,text):
@@ -38,51 +13,30 @@ def put(name,text):
 
 def candidate():
     # Read the existing 0.4.3 overlays. No files are emitted by this adapter.
-    jobs={f'ppc{i}':native/f'out/host_commands_{i}.cpp' for i in [63,64,65]}
-    jobs['gpu/threaded']=native/'out/host_commands_queue.cpp'
-    d9,d12=adapt(native,jobs,source,put,one,source(native/'out/d3d9.cpp'),source(native/'out/d3d12.cpp'))
+    jobs={f'ppc{i}':overlay(f'host_commands_{i}.cpp') for i in [63,64,65]}
+    jobs['gpu/threaded']=overlay('host_commands_queue.cpp')
+    d9,d12=adapt(native,jobs,source,put,one,source(overlay('d3d9.cpp')),source(overlay('d3d12.cpp')))
     jobs['xdk/d3d9']=put('graphics_device.cpp',d9)
     jobs['gpu/d3d12']=put('graphics_present.cpp',d12)
     return jobs
 
 
 def syntax(jobs,d):
-    plan=json.loads(sp.check_output(['ninja','-C',root/'build','-t','compdb','-x']))
     for key in ('xdk/d3d9','gpu/threaded','gpu/d3d12','ppc63','ppc64','ppc65'):
-        name=key if '/' in key else 'ppc_recomp.'+key[3:]
-        [job]=[it for it in plan if 'HulkXexNative.dir/' in it['output'] and it['output'].endswith('/'+name+'.cpp.obj')]
-        cc=job['command'].split(' -MD -MT ')[0].split()
-        p=d/jobs[key]
-        p.write_text(tmp[jobs[key]],encoding='utf-8')
-        for directory in (native/'base',native,native/'ui',native/'base/ui',native/'base/mods',(sdk/key).parent):
-            cc.extend(['-I',directory])
-        if key=='gpu/d3d12':cc.append('-DNOMINMAX')
-        sp.run(cc+['-fsyntax-only',p],cwd=d,env=dict(os.environ,TEMP=str(d),TMP=str(d)),check=True)
-        print('PASS syntax',key,flush=True)
+        name=jobs[key]
+        d.check_syntax(key,d.put(name,tmp[name]) if name in tmp else name)
 
 
 def run(code,d,name):
-    clang=shutil.which('clang++.exe') or r'C:\Program Files\LLVM\bin\clang++.exe'
-    exe=d/(name+'.exe')
-    sp.run([clang,'-std=c++20','-O2','-fno-strict-aliasing','-fuse-ld=lld','-D_CRT_SECURE_NO_WARNINGS',
-            '-DHULK_XEX_STATIC_BUILTIN','-I',sdk,'-I',native,'-I',sdk/'gpu','-x','c++','-','-o',exe],
-           cwd=d,env=dict(os.environ,TEMP=str(d),TMP=str(d)),input=code.encode(),check=True)
-    sp.run([exe],cwd=d,check=True,timeout=30)
+    d.run([d.build(name,[compiler(),'-std=c++20','-O2','-fno-strict-aliasing','-D_CRT_SECURE_NO_WARNINGS',
+                         '-DHULK_XEX_STATIC_BUILTIN',*include(sdk,native,sdk/'gpu')],code=code)],timeout=30)
 
 
 def device(d):
     # Run the 0.4.3 title's actual initializer as a reference. Keep platform
     # callbacks deterministic, and supply independent simulated allocators.
     code=r'''
-#include <algorithm>
-#include <array>
-#include <cassert>
-#include <cstdio>
-#include <cstring>
-#include <functional>
-#include <mutex>
-#include <vector>
-#include "cpu/ppc_ops.h"
+#include "test_device.hpp"
 #include "kernel/kernel.h"
 namespace kernel { uint8_t* g_base=nullptr; }
 using namespace kernel;
@@ -95,9 +49,6 @@ namespace app {
 enum class Renderer { D3D12,D3D11 };
 struct Settings {Renderer renderer=Renderer::D3D12;};
 Settings& Get(){static Settings s;return s;}
-}
-namespace hulk::xex6534 {
-struct Host {bool enabled=false;bool Enabled(){return enabled;}}g_host_services;
 }
 namespace gpu {
 struct Backend {
@@ -123,33 +74,25 @@ uint32_t AllocPhysical(uint32_t n,uint32_t,uint32_t,uint32_t,uint32_t){
 }
 void FreePhysical(uint32_t a){assert(a==0x100000);++released;}
 }
-[[noreturn]] void ppc_trap(PPCContext&,uint32_t,const char*){std::abort();}
-PPC_FUNC(local_sub_82738BA0){std::memset(base+uint32_t(ctx.r[3]),int(ctx.r[4]),uint32_t(ctx.r[5]));}
-PPC_FUNC(local_sub_8289CD78){std::abort();}
 unsigned originalBytes=0;
 PPC_FUNC(sub_8260A300){
     auto n=uint32_t(ctx.r[3]);originalBytes+=n;
     ctx.r[3]=n==96?0x80000:n==32?0x80100:n<0x100000?0x100000:0x100000+R32(0x70004);
 }
-PPC_FUNC(sub_8260A308){assert(!ctx.r[3]);}
-PPC_FUNC(sub_828A9EB8){std::abort();}
-PPC_FUNC(sub_82884D20){std::abort();}
-PPC_FUNC(sub_82886648){std::abort();}
-PPC_FUNC(sub_82886428){std::abort();}
-PPC_FUNC(sub_828867E0){std::abort();}
 PPC_FUNC(testImport){ctx.r[3]=0;}
 void GammaRingStore(unsigned,unsigned){}
 void GammaPrimaryStore(unsigned,unsigned){}
 '''
-    overlay=source(native/'out/d3d9.cpp')
-    code+=part(overlay,'extern "C" bool GammaSubmitDeviceBatch() {','// USA 6534 device state.')
-    old=source(native/'out/host_commands_64.cpp')
+    code+=refused('local_sub_8289CD78','sub_828A9EB8','sub_82884D20','sub_82886648','sub_82886428','sub_828867E0')
+    stock=source(overlay('d3d9.cpp'))
+    code+=part(stock,'extern "C" bool GammaSubmitDeviceBatch() {','// USA 6534 device state.')
+    old=source(overlay('host_commands_64.cpp'))
     pc=old.index('PPC_FUNC(__imp__sub_828869C0)')
     start=old.rindex('#define PPC_SPILL',0,pc)
     end=old.index('PPC_WEAK_FUNC(sub_828869C0',pc)
     reference=old[start:end]
     code+=reference
-    code+=source(here/'graphics_device.inc')
+    code+=source(native/'next/graphics_device.inc')
     changed=tmp['graphics_unit_64.cpp']
     at=changed.index('PPC_FUNC(__imp__sub_828869C0)')
     code+=changed[changed.rindex('#define PPC_SPILL',0,at):changed.index('PPC_WEAK_FUNC(sub_828869C0',at)].replace(
@@ -226,24 +169,14 @@ def frames(d):
     queue=tmp['graphics_queue.cpp']
     d12=tmp['graphics_present.cpp']
     code=r'''
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
+#include "test_headers.hpp"
 #include <d3d12.h>
-#include <algorithm>
-#include <array>
-#include <cassert>
-#include <cstdio>
-#include <cstdint>
-#include <cstring>
-#include <memory>
-#include <random>
 #include "gpu/xenos_format.h"
 namespace gpu { struct Backend{}; }
 '''
     decode=source(sdk/'gpu/xenos_format.cpp')
     code+=decode[:decode.index('namespace {\n\nconstexpr DXGI_FORMAT kNone')]+'\n}\n'
-    code+=source(here/'graphics_frame.inc')
+    code+=source(native/'next/graphics_frame.inc')
     code+='\nnamespace gpu {\n'
     code+=part(d12,'uint64_t ResolvedKey(uint32_t base,','\n')+'\n'
     code+=part(d12,'UINT ComponentMapping(const xenos::TextureFetch& t) {','// the resolve a fetch reads')
@@ -294,12 +227,9 @@ int main(){
 
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser()
-    parser.add_argument('--syntax',action='store_true')
-    args=parser.parse_args()
+    check=syntax_requested(__doc__)
     jobs=candidate()
-    with tempfile.TemporaryDirectory(prefix='graphics_qa_',dir=here) as folder:
-        d=Path(folder)
+    with scratch('graphics_qa_') as d:
         device(d)
         frames(d)
-        if args.syntax:syntax(jobs,d)
+        if check:syntax(jobs,d)

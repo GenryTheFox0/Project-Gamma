@@ -1,7 +1,7 @@
 """Verify the in-memory city overlay against original Xbox data and QA logs.
 
-python -B next/city_fix_test.py --baseline <compiled overlays> --work <private folder> --datasets --syntax
-python -B next/distance_test.py --log <run.err> [--stock] [--captures] [--buildings]
+python -B -m next.city_fix_test --baseline <compiled overlays> --work <private folder> --datasets --syntax
+python -B -m next.distance_test --log <run.err> [--stock] [--captures] [--buildings]
 The log check is for the default PC preset or its original-values comparison.
 """
 import argparse
@@ -9,13 +9,10 @@ import json
 from pathlib import Path
 import re
 import struct
-import sys
 import zlib
 
-root=Path(__file__).resolve().parents[3]
-sys.path[:0]=[str(root/'source/pc2008_mod/tools'),str(root/'source/ci')]
+from next.dataset_index import read_index
 from xbox_dataset_slots import decode_slot
-from audit_hulk_pc_x360_ui_assets import parse_index
 
 LEVEL=0x6fd2a39f
 BLOCK=0x79b2c4be
@@ -34,10 +31,7 @@ FIELDS={
 
 
 def fixtures(folder):
-    p=parse_index((folder/'index.ind').read_bytes())
-    assert p['endianness']=='big'
-    index={g.lower():{int(rec['hash'],16):(rec['offset'],rec['size'],rec['reserved'])
-                      for rec in lst} for g,lst in p['groups'].items()}
+    index=read_index(folder)
     output=bytearray()
     with (folder/'DATASETS.ARC').open('rb') as stream:
         for key,group,records,file in [

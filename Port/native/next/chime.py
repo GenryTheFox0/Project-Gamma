@@ -47,8 +47,7 @@ void WaitPlayback() {''')
         if(starting)audio::PlayAwardSound(a.gamerscore>=50 || count==all.size());''')
     ui=one(ui,"        case VK_UP:case 'W':pick(selected-1);break;","""        case 'T':audio::NextAwardSound();break;
         case VK_UP:case 'W':pick(selected-1);break;""")
-    ui=one(ui,'        else if(down&input::kA)key(VK_RETURN);','''        else if(down&input::kA)key(VK_RETURN);
-        else if(down&input::kY)key('T');''')
+    ui=one(ui,'{input::kA,VK_RETURN},',"{input::kA,VK_RETURN},{input::kY,'T'},")
     ui=one(ui,'        const char* key=pad?"B":"Esc";','''        const int sound=audio::AwardSound();
         Text caption=Text(tr("Sound","Звук","Sonido","Som","Son"))+"  "+
              (sound==0?tr("Off","Выкл.","No","Não","Non"):sound==1?tr("Classic","Классика","Clásico","Clássico","Classique"):"Project IV");

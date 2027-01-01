@@ -24,15 +24,10 @@ inline constexpr std::array<WidgetCodePin,10> kWidgetCodePins{{
   {0x8271D998u,232,0x1C558B55CAC8DEDEull}, // SetTextWithString_s wrapper
   {0x8271D340u,208,0x1AA6DAD8D2272D14ull}, // native UTF-16 setter
 }};
-inline constexpr uint32_t kMenuItemTemplate=0x66406D09u;
-inline constexpr uint32_t kTextTemplate=0x6D4F7498u;
-inline constexpr uint32_t kTextChild=0x8A901DCFu;
-inline constexpr uint32_t kSelectorChild=0x50A17E11u;
-inline constexpr uint32_t kSettingsDefinition=0xD7A9E027u;
-inline constexpr uint32_t kGameSettingsDefinition=0x04AA3A30u;
-inline constexpr uint32_t kFrontendSettingsDefinition=0x30FE31F3u;
-inline constexpr uint32_t kFrontendTitleMenuDefinition=0x4FB38334u;
-inline constexpr uint32_t kFrontendTitleRowDefinition=0xC1E31F66u;
+inline constexpr uint32_t
+  kMenuItemTemplate=0x66406D09u, kTextTemplate=0x6D4F7498u, kTextChild=0x8A901DCFu, kSelectorChild=0x50A17E11u,
+  kSettingsDefinition=0xD7A9E027u, kGameSettingsDefinition=0x04AA3A30u, kFrontendSettingsDefinition=0x30FE31F3u,
+  kFrontendTitleMenuDefinition=0x4FB38334u, kFrontendTitleRowDefinition=0xC1E31F66u;
 
 inline constexpr uint32_t WidgetSymbol(std::string_view name) noexcept {
   uint32_t crc=0xffffffffu;
@@ -51,6 +46,18 @@ std::optional<uint32_t> WidgetWord(uint32_t address,uint32_t offset,Read& read) 
   if(!read(address+offset,b.data(),b.size()))return {};
   return uint32_t(b[0])<<24|uint32_t(b[1])<<16|uint32_t(b[2])<<8|b[3];
 }
+// Compare the original code at each pin with its recorded length and FNV-1a hash.
+template<class Read,class Pins>
+bool MatchCodePins(Read& read,const Pins& pins) {
+  std::array<uint8_t,508> bytes{};
+  for(const auto& pin:pins) {
+    if(pin.length>bytes.size() || !read(pin.address,bytes.data(),pin.length))return false;
+    uint64_t h=0xcbf29ce484222325ull;
+    for(size_t i=0;i<pin.length;++i)h=(h^bytes[i])*0x100000001b3ull;
+    if(h!=pin.fnv)return false;
+  }
+  return true;
+}
 template<class Read>
 bool VerifyExistingWidgetAbi(Read& read);
 template<class Read>
@@ -59,13 +66,7 @@ bool VerifyOriginalWidgetAbi(Read& read) {
   // Creation uses the linked 825BDEE0 entrypoint. Check the owning root and
   // the source row separately in CreateFrontendRow before invoking it.
   if(gamma_data::VerifiedDesktopData())return VerifyExistingWidgetAbi(read);
-  std::array<uint8_t,508> bytes{};
-  for(const auto& pin:kWidgetCodePins) {
-    if(!read(pin.address,bytes.data(),pin.length))return false;
-    uint64_t h=0xcbf29ce484222325ull;
-    for(size_t i=0;i<pin.length;++i)h=(h^bytes[i])*0x100000001b3ull;
-    if(h!=pin.fnv)return false;
-  }
+  if(!MatchCodePins(read,kWidgetCodePins))return false;
   constexpr std::array<std::array<uint32_t,3>,3> registry{{
     {{0x82E2F870u,0x8206C56Cu,0x8264D918u}},
     {{0x82E2F3E8u,0x8206CB10u,0x8264CB80u}},
@@ -86,14 +87,7 @@ bool VerifyExistingWidgetAbi(Read& read) {
     return WidgetWord(0x82078A58u,184,read)==0x825B87E8u &&
            WidgetWord(0x82078A58u,188,read)==0x825B8820u &&
            WidgetWord(0x82078A58u,412,read)==0x8271F8A0u;
-  std::array<uint8_t,208> bytes{};
-  for(const auto& pin:{kWidgetCodePins[1],kWidgetCodePins[9]}) {
-    if(!read(pin.address,bytes.data(),pin.length))return false;
-    uint64_t h=0xcbf29ce484222325ull;
-    for(size_t i=0;i<pin.length;++i)h=(h^bytes[i])*0x100000001b3ull;
-    if(h!=pin.fnv)return false;
-  }
-  return true;
+  return MatchCodePins(read,std::array{kWidgetCodePins[1],kWidgetCodePins[9]});
 }
 struct OriginalWidgetIdentity {uint32_t object=0,parent=0,symbol=0,definition=0;};
 template<class Read>
@@ -130,35 +124,13 @@ class OriginalWidgetApi {
   // Win32/ImGui rectangle. The native constructor performs attachment.
   std::optional<OriginalWidgetIdentity> CreateMenuRow(uint32_t page,uint32_t parent,
       uint32_t symbol,uint32_t orientation) {
-    if(!creation_allowed_ || !symbol || !orientation || (orientation&15u) ||
-       uint64_t(orientation)+64>uint64_t(UINT32_MAX)+1u)return {};
+    if(!creation_allowed_ || !symbol || !ValidOrientation(orientation))return {};
     const auto root=ReadOriginalWidget(page,read_);
     if(!root || (root->definition!=kSettingsDefinition && root->definition!=kGameSettingsDefinition &&
                  root->definition!=kFrontendSettingsDefinition))return {};
     auto owner=ReadOriginalWidget(parent,read_);
     if(!owner || (parent!=page && owner->parent!=page))return {};
-    std::array<uint8_t,64> matrix{};
-    if(!read_(orientation,matrix.data(),matrix.size()))return {};
-    for(size_t i=0;i<matrix.size();i+=4)
-      if((matrix[i]&0x7fu)==0x7fu && (matrix[i+1]&0x80u))return {};
-    if(matrix[60]!=0x3f || matrix[61]!=0x80 || matrix[62] || matrix[63])return {};
-    // A lookup failure is NOT absence. Do not create a duplicate when
-    // the live child table already contains a foreign or stale owner.
-    const std::array<uint32_t,2> lookup{parent,symbol};
-    const auto existing=invoke_(0x825B8270u,std::span<const uint32_t>(lookup));
-    if(!existing)return {};
-    if(*existing) {
-      const auto id=ReadOriginalWidget(*existing,read_);
-      if(!id || id->parent!=parent || id->symbol!=symbol ||
-         id->definition!=kMenuItemTemplate)return {};
-      return id;
-    }
-    const std::array<uint32_t,6> args{parent,kMenuItemTemplate,0,orientation,1,symbol};
-    const auto child=invoke_(0x825BDEE0u,std::span<const uint32_t>(args));
-    if(!child || !*child)return {};
-    const auto result=Find(parent,symbol);
-    if(!result || result->object!=*child || result->definition!=kMenuItemTemplate)return {};
-    return result;
+    return FindOrCreate(parent,symbol,kMenuItemTemplate,orientation);
   }
   // Both retail object archives declare the main rows as UIWidget_TextTitle,
   // NOT the unrelated animated ChoiceBox. The name and template are fixed;
@@ -167,8 +139,7 @@ class OriginalWidgetApi {
       uint32_t orientation,uint32_t name) {
     if(name!=WidgetSymbol("NativePC_ExitChoice") &&
        name!=WidgetSymbol("NativePC_AwardsChoice"))return {};
-    if(!creation_allowed_ || !orientation || (orientation&15u) ||
-       uint64_t(orientation)+64>uint64_t(UINT32_MAX)+1u)return {};
+    if(!creation_allowed_ || !ValidOrientation(orientation))return {};
     const auto owner=ReadOriginalWidget(root,read_);
     const auto source=Find(root,WidgetSymbol("SettingsChoice"));
     if(!owner || owner->definition!=kFrontendTitleMenuDefinition || !source ||
@@ -177,25 +148,7 @@ class OriginalWidgetApi {
        WidgetWord(source->object,0,read_)!=0x82078010u)return {};
     const auto label=Find(source->object,WidgetSymbol("MenuTextTitle"));
     if(!label || label->definition!=kTextTemplate)return {};
-    std::array<uint8_t,64> matrix{};
-    if(!read_(orientation,matrix.data(),matrix.size()))return {};
-    for(size_t i=0;i<matrix.size();i+=4)
-      if((matrix[i]&0x7fu)==0x7fu && (matrix[i+1]&0x80u))return {};
-    if(matrix[60]!=0x3f || matrix[61]!=0x80 || matrix[62] || matrix[63])return {};
-    const std::array<uint32_t,2> lookup{root,name};
-    const auto old=invoke_(0x825B8270u,std::span<const uint32_t>(lookup));
-    if(!old)return {};
-    if(*old) {
-      const auto found=Find(root,name);
-      if(!found || found->object!=*old || found->definition!=kFrontendTitleRowDefinition)return {};
-      return found;
-    }
-    const std::array<uint32_t,6> args{root,kFrontendTitleRowDefinition,0,orientation,1,name};
-    const auto child=invoke_(0x825BDEE0u,std::span<const uint32_t>(args));
-    if(!child || !*child)return {};
-    const auto result=Find(root,name);
-    if(!result || result->object!=*child || result->definition!=kFrontendTitleRowDefinition)return {};
-    return result;
+    return FindOrCreate(root,name,kFrontendTitleRowDefinition,orientation);
   }
   std::optional<OriginalWidgetIdentity> CreateFrontendExitRow(uint32_t root,
       uint32_t orientation) {
@@ -218,6 +171,31 @@ class OriginalWidgetApi {
     return invoke_(0x8271D340u,std::span<const uint32_t>(args)).has_value();
   }
  private:
+  // A 16-byte aligned transform of finite numbers with 1.0 in its last element.
+  bool ValidOrientation(uint32_t orientation) {
+    if(!orientation || (orientation&15u) || uint64_t(orientation)+64>uint64_t(UINT32_MAX)+1u)return false;
+    std::array<uint8_t,64> matrix{};
+    if(!read_(orientation,matrix.data(),matrix.size()))return false;
+    for(size_t i=0;i<matrix.size();i+=4)
+      if((matrix[i]&0x7fu)==0x7fu && (matrix[i+1]&0x80u))return false;
+    return matrix[60]==0x3f && matrix[61]==0x80 && !matrix[62] && !matrix[63];
+  }
+  std::optional<OriginalWidgetIdentity> FindOrCreate(uint32_t parent,uint32_t symbol,
+      uint32_t definition,uint32_t orientation) {
+    // A lookup failure is NOT absence. Do not create a duplicate when
+    // the live child table already contains a foreign or stale owner.
+    const std::array<uint32_t,2> lookup{parent,symbol};
+    auto child=invoke_(0x825B8270u,std::span<const uint32_t>(lookup));
+    if(!child)return {};
+    if(!*child) {
+      const std::array<uint32_t,6> args{parent,definition,0,orientation,1,symbol};
+      child=invoke_(0x825BDEE0u,std::span<const uint32_t>(args));
+      if(!child || !*child)return {};
+    }
+    const auto result=Find(parent,symbol);
+    if(!result || result->object!=*child || result->definition!=definition)return {};
+    return result;
+  }
   Read& read_; Invoke& invoke_; bool verified_; bool creation_allowed_;
 };
 } // namespace hulk::eor::ui

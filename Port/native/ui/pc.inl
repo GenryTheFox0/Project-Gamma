@@ -1,8 +1,5 @@
 #include "coop/settings.h"
-extern "C" void sub_825B8270(PPCContext&,uint8_t*);
-extern "C" void sub_825B9D98(PPCContext&,uint8_t*);
-extern "C" void __imp__sub_8271D340(PPCContext&,uint8_t*);
-extern "C" void sub_8271AA60(PPCContext&,uint8_t*);
+extern "C" PPCFunc sub_825B8270,sub_825B9D98,__imp__sub_8271D340,sub_8271AA60;
 namespace gu {
 struct Guest {
  PPCContext& ctx;uint8_t* mem;

@@ -1,4 +1,17 @@
 """Vulkan shader preparation and retained GPU memory policy."""
+def _retire(cache, limit, item, used, keep='', before=''):
+    """Release the images of a cache that no frame has used for a while."""
+    return f'''    if(pressure || {cache}.size()>{limit}){{
+        for(auto it={cache}.begin();it!={cache}.end();){{
+            auto& {item}=it->second;
+            if({item}.{used}<presents_ && presents_-{item}.{used}>idle{keep}) {{
+{before}                Retire({item}.img);it={cache}.erase(it);++retired;
+            }}else ++it;
+        }}
+    }}
+'''
+
+
 def slice_between(t,a,b):
     s=t.index(a)
     return t[s:t.index(b,s+len(a))]
@@ -144,24 +157,8 @@ private:
     const bool pressure=memory_.committed()>memory_.limit();
     const uint64_t idle=pressure?120ull:600ull;
     unsigned retired=0;
-    if(pressure || textures_.size()>480){
-        for(auto it=textures_.begin();it!=textures_.end();){
-            auto& tex=it->second;
-            if(tex.checked<presents_ && presents_-tex.checked>idle) {
-                Retire(tex.img);it=textures_.erase(it);++retired;
-            }else ++it;
-        }
-    }
-    if(pressure || targets_.size()>96){
-        for(auto it=targets_.begin();it!=targets_.end();){
-            auto& rt=it->second;
-            if(rt.touched<presents_ && presents_-rt.touched>idle && cap_rt_!=&rt){
-                span_clears_.erase(&rt);
-                Retire(rt.img);it=targets_.erase(it);++retired;
-            }else ++it;
-        }
-    }
-    if(pressure || spare_resolved_.size()>64){
+'''+_retire('textures_',480,'tex','checked')+_retire('targets_',96,'rt','touched',' && cap_rt_!=&rt',
+'                span_clears_.erase(&rt);\n')+'''    if(pressure || spare_resolved_.size()>64){
         for(auto it=spare_resolved_.begin();it!=spare_resolved_.end();){
             auto here=it++;
             auto& res=here->second;

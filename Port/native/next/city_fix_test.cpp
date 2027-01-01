@@ -1,10 +1,6 @@
 // Standalone probe of the generated settings/menu, archive reader and
 // temporary atmosphere records. There is no process or profile attachment.
-#include <cassert>
-#include <cstdio>
-#include <filesystem>
-#include <vector>
-#include <array>
+#include "test_headers.hpp"
 #include "city_fix_settings.cpp"
 #include "pc_stream.hpp"
 #include "eor_original_pc_page_view.h"

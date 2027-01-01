@@ -112,7 +112,7 @@ partial class Launcher {
     void ChangeHD(){
         if(hdWork||proof)return;
         if(active!=IntPtr.Zero||Gamma.GameWindow()!=IntPtr.Zero){
-            Toast(L("Сначала закрой игру","Close the game first","Cierra el juego","Feche o jogo","Fermez le jeu"));return;
+            Toast(L("Сначала закрой игру.","Close the game first.","Cierra el juego primero.","Feche o jogo primeiro.","Fermez d’abord le jeu."));return;
         }
         RefreshLibrary();
         if(hdPresent){SelectHD(hdRoot,!hdEnabled);RefreshLibrary();Invalidate();return;}
@@ -153,7 +153,7 @@ partial class Launcher {
         worker.RunWorkerCompleted+=(o,e)=>{
             hdWork=false;RefreshLibrary();Invalidate();
             if(e.Error!=null)MessageBox.Show(this,e.Error.Message+Environment.NewLine+hdZip,HDTitle(),MessageBoxButtons.OK,MessageBoxIcon.Warning);
-            else Toast(L("HD-текстуры включены","HD textures enabled","Texturas HD activadas","Texturas HD ativadas","Textures HD activées"));
+            else Toast(L("HD-текстуры включены.","HD textures enabled.","Texturas HD activadas.","Texturas HD ativadas.","Textures HD activées."));
             worker.Dispose();
         };
         worker.RunWorkerAsync();

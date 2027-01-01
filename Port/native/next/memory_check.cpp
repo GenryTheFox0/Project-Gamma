@@ -1,22 +1,10 @@
 // Standalone comparison for memory_check.py. This program never loads a
 // title, executable image, user profile, save or game asset.
 #include "xam/xam.h"
-#include <cassert>
-#include <cstdio>
-#include <cstdlib>
-#include <thread>
-#include <chrono>
-#include <array>
-#include <barrier>
+#include "test_exports.hpp"
 
 namespace logx { void Write(Level, const char*, ...) {} }
 namespace kernel {
-uint8_t* g_base = nullptr;
-ExportFn probes[2][1024]{};
-void RegisterExport(Library lib, uint32_t ordinal, ExportFn fn) {
-    assert(unsigned(lib)<2 && ordinal<1024 && !probes[unsigned(lib)][ordinal]);
-    probes[unsigned(lib)][ordinal]=fn;
-}
 ThreadRef CurrentRef() {
     thread_local ThreadRef t = std::make_shared<Thread>();
     t->kthread = 0x7F000040;
@@ -49,7 +37,7 @@ uint32_t invoke(uint32_t ordinal,std::initializer_list<uint32_t> args,Library li
     PPCContext ctx{};
     unsigned n=3;
     for (auto v:args) ctx.r[n++]=v;
-    auto fn=probes[unsigned(lib)][ordinal];
+    auto fn=registered[unsigned(lib)][ordinal];
     assert(fn);
     fn(ctx,kernel::g_base);
     return uint32_t(ctx.r[3]);
@@ -73,6 +61,24 @@ void sampleBody(uint32_t va,unsigned type,unsigned words,int32_t state) {
     sample(R32(va)); sample(R32(va+4)); sample(R32(va+12));
     sample(mem::AllocationSize(va));
 }
+// Return the title's dispatcher object of a handle.
+uint32_t bodyOf(uint32_t handle) {
+    assert(!call(0x110,{handle,0,ptr}));
+    return R32(ptr);
+}
+// Drop the last reference to an object whose handle is closed.
+void expectFreed(uint32_t body) {
+    assert(mem::AllocationSize(body)==16);
+    assert(!call(0x105,{body}));
+    if(GAMMA_MEMORY_PROBE) assert(!mem::AllocationSize(body));
+}
+// Give a thread the title memory that its dispatcher object lives in.
+uint32_t bindBody(const ThreadRef& thread) {
+    const auto body=mem::AllocSystem(0x400,64);
+    thread->kthread=body;
+    W8(body,6); Bind(thread,body);
+    return body;
+}
 void eventCases() {
     for (uint32_t type:{0,1}) {
         assert(!call(0xD1,{result,0,type,0}));
@@ -82,8 +88,7 @@ void eventCases() {
         assert(!call(0xFD,{h,0,0,zero}));
         assert(call(0xFD,{h,0,0,zero})==(type?kTimeout:kSuccess));
         if(GAMMA_MEMORY_PROBE) assert(!FromHandle(h)->guest);
-        assert(!call(0x110,{h,0,ptr}));
-        auto p=R32(ptr);
+        auto p=bodyOf(h);
         sampleBody(p,type,4,type?0:1);
         assert(!call(0xDA,{h,second,0}));
         auto h2=R32(second);
@@ -99,9 +104,7 @@ void eventCases() {
         assert(!call(0x110,{reopened,0,ptr}) && R32(ptr)==p);
         assert(!call(0xCE,{reopened}) && !R32(p+4));
         close(reopened);
-        assert(mem::AllocationSize(p)==16);
-        assert(!call(0x105,{p}));
-        if(GAMMA_MEMORY_PROBE) assert(!mem::AllocationSize(p));
+        expectFreed(p);
         assert(call(0xCF,{h})==kInvalidHandle);
     }
 }
@@ -112,8 +115,7 @@ void dispatcherCases() {
     assert(!call(0xF3,{sem,2,previous}) && R32(previous)==1);
     assert(call(0xF3,{sem,1,previous})==kSemaphoreLimitExceeded);
     assert(!call(0xFD,{sem,0,0,zero}));
-    assert(!call(0x110,{sem,0,ptr}));
-    auto p=R32(ptr);
+    auto p=bodyOf(sem);
     sampleBody(p,5,5,2);
     assert(R32(p+16)==3);
     assert(call(0x88,{p,0,1,0})==2 && R32(p+4)==3);
@@ -121,8 +123,7 @@ void dispatcherCases() {
     assert(!call(0xD4,{result,0,1}));
     auto mutex=R32(result);
     assert(!call(0xFD,{mutex,0,0,zero}));
-    assert(!call(0x110,{mutex,0,ptr}));
-    p=R32(ptr); sampleBody(p,2,8,0);
+    p=bodyOf(mutex); sampleBody(p,2,8,0);
     assert(!call(0xF2,{mutex,previous}) && !R32(p+4));
     assert(!call(0xF2,{mutex,previous}) && R32(p+4)==1);
     assert(call(0xF2,{mutex,previous})==kMutantNotOwned);
@@ -130,8 +131,7 @@ void dispatcherCases() {
     for(uint32_t type:{0,1}) {
         assert(!call(0xD7,{result,0,type}));
         auto timer=R32(result);
-        assert(!call(0x110,{timer,0,ptr}));
-        p=R32(ptr);sampleBody(p,8+type,10,0);
+        p=bodyOf(timer);sampleBody(p,8+type,10,0);
         W64(previous,uint64_t(-20000ll));
         assert(!call(0xFA,{timer,previous,0,0,0,0,0,0}));
         assert(!call(0xFD,{timer,0,0,limit}));
@@ -146,9 +146,8 @@ void dispatcherCases() {
     sampleBody(p,0,0,0);
     assert(!call(0x317,{session,second},Library::Xam) && R32(second)==p);
     close(session);
-    assert(!call(0x105,{p}) && mem::AllocationSize(p)==16);
     assert(!call(0x105,{p}));
-    if(GAMMA_MEMORY_PROBE)assert(!mem::AllocationSize(p));
+    expectFreed(p);
 }
 void namedCases() {
     W32(attrs+4,attrs+12); W16(attrs+12,6); W32(attrs+16,attrs+24);
@@ -180,24 +179,21 @@ void waitCases() {
     assert(!call(0xFE,{2,list,0,0,0,zero}));
     auto first = FromHandle(h);
     uint32_t status=kTimeout;
-    std::thread worker([&] {status=invoke(0xFD,{h,0,0,limit});});
-    awaitRegistration(first);
-    assert(!call(0xE2,{h,previous}));
-    worker.join(); assert(status==0); sample(status);
-    std::thread other([&] {status=invoke(0xFD,{h,0,0,limit});});
-    awaitRegistration(first);
-    close(h);
-    assert(!SetEvent(*first));
-    other.join(); assert(!status); sample(status);
+    auto expectWoken=[&](auto wake) {
+        std::thread worker([&] {status=invoke(0xFD,{h,0,0,limit});});
+        awaitRegistration(first);
+        wake();
+        worker.join(); assert(!status); sample(status);
+    };
+    expectWoken([&] {assert(!call(0xE2,{h,previous}));});
+    expectWoken([&] {close(h); assert(!SetEvent(*first));});
     close(h2);
 }
 void callerOwned() {
-    auto address=mem::AllocSystem(0x400,64);
     auto thread=std::make_shared<Thread>();
-    thread->kthread=address;
-    W8(address,6); Bind(thread,address);
+    const auto address=bindBody(thread);
     auto h=NewHandle(thread);
-    assert(!call(0x110,{h,0,ptr}) && R32(ptr)==address);
+    assert(bodyOf(h)==address);
     assert(!call(0x105,{address})); close(h);
     assert(FromPointer(address)==thread && mem::AllocationSize(address)==0x400);
     ForgetUnstartedThread(thread.get()); mem::FreeSystem(address);
@@ -205,7 +201,7 @@ void callerOwned() {
     assert(!call(0x74,{guest,1,3}));
     assert(!call(0x10E,{guest,result}));
     h=R32(result);
-    assert(!call(0x110,{h,0,ptr}) && R32(ptr)==guest);
+    assert(bodyOf(h)==guest);
     assert(!call(0x105,{guest})); close(h);
     assert(call(0x88,{guest,0,1,0})==1 && R32(guest+4)==2);
     assert(!mem::AllocationSize(guest) || mem::AllocationSize(guest)==0xA000);
@@ -275,13 +271,9 @@ void ownershipStress() {
         const auto p=R32(ptr);
         assert(R32(p+4)==0 && R32(p+16)==5);
         assert(!invoke(0xF3,{h,2,0}) && R32(p+4)==2);
-        if (i & 1) {
-            assert(!invoke(0xCF,{h}));
-            assert(!invoke(0x105,{p}));
-        } else {
-            assert(!invoke(0x105,{p}));
-            assert(!invoke(0xCF,{h}));
-        }
+        // Alternate the order in which the handle and the reference go away.
+        const std::array<std::array<uint32_t,2>,2> release{{{0x105,p},{0xCF,h}}};
+        for (auto k : {i&1, ~i&1}) assert(!invoke(release[k][0],{release[k][1]}));
         assert(!exportedBodies.load() && !mem::g_system.Used());
     }
 }
@@ -291,8 +283,7 @@ void ownershipStress() {
 int main() {
     using namespace probe;
     assert(GetPriorityClass(GetCurrentProcess())==IDLE_PRIORITY_CLASS);
-    assert(mem::Init());
-    kernel::g_base=mem::Base();
+    startMemory();
     uint32_t va=0x10000, length=65536;
     assert(!mem::AllocateVirtual(va,length,mem::kMemReserve|mem::kMemCommit,4));
     kernel::W64(limit,uint64_t(-50000000ll));
@@ -305,9 +296,7 @@ int main() {
     const auto before=mem::g_system.Used(), pointers=kernel::g_by_ptr.size();
     stress();
     assert(kernel::g_handles.empty());
-    auto* stream=std::fopen("memory_values.bin","wb");
-    assert(stream && std::fwrite(observed.data(),4,observed.size(),stream)==observed.size());
-    assert(!std::fclose(stream));
+    writeTrace(observed);
     std::printf("{\"samples\":%u,\"trace\":\"%016llx\",\"bytes\":%llu,\"retained\":%zu}\n",
                 samples, (unsigned long long)trace, (unsigned long long)(mem::g_system.Used()-before),
                 kernel::g_by_ptr.size()-pointers);

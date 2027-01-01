@@ -1,14 +1,5 @@
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include "kernel/exports.h"
+#include "test_exports.hpp"
 #include "title_descriptor.hpp"
-#include <windows.h>
-#include <algorithm>
-#include <array>
-#include <cassert>
-#include <cstdio>
-#include <thread>
-#include <vector>
 
 namespace logx { void Write(Level,const char*,...) {} }
 static unsigned privateCalls=0, sharedCalls=0;
@@ -30,7 +21,6 @@ static void* ProbeAlloc(void* pointer,size_t bytes,DWORD type,DWORD protect) {
 // INSERT MEMORY
 
 namespace kernel {
-uint8_t* g_base=nullptr;
 void ForgetUnstartedThread(Thread*) { assert(false); }
 constexpr uint32_t kdata_XexExecutableModuleHandle=mem::kKernelDataBase;
 // INSERT STARTUP
@@ -141,8 +131,7 @@ static void verify(const Live& entry) {
     assert(kernel::R32(entry.va)==entry.mark && kernel::R32(entry.va+entry.extent-4)==~entry.mark);
 }
 static void churn() {
-    uint32_t seed=0x534507F1u;
-    auto random=[&] {seed^=seed<<13;seed^=seed>>17;seed^=seed<<5;return seed;};
+    Xorshift random;
     std::array<Live,96> slots{};
     auto release=[](Live& block) {
         verify(block);
@@ -215,16 +204,13 @@ static void bootstrap() {
 int main() {
     using namespace probe;
     assert(GetPriorityClass(GetCurrentProcess())==IDLE_PRIORITY_CLASS);
-    assert(mem::Init());
-    kernel::g_base=mem::Base();
+    startMemory();
     assert(uintptr_t(mem::Base())>UINT32_MAX && (uintptr_t(mem::Base())&0xFFFFFFu)!=0);
     privatePage();
     physicalViews();
     churn();
     bootstrap();
-    auto* file=std::fopen("memory_values.bin","wb");
-    assert(file && std::fwrite(trace.data(),4,trace.size(),file)==trace.size());
-    assert(!std::fclose(file));
+    writeTrace(trace);
     std::printf("{\"samples\":%zu,\"sys_commit\":%u,\"shared_commit\":%u,\"base\":\"%llx\"}\n",
                 trace.size(),sys,shared,(unsigned long long)uintptr_t(mem::Base()));
 }

@@ -8,6 +8,8 @@ from collections import Counter
 import json
 import re
 from desktop_sync import INDEX
+from gamma_edition import PROFILE
+from title_code import title_imports,title_units
 
 DIRECT={
     111:'LocalSignIn',123:'LocalStorage',
@@ -34,10 +36,8 @@ def lib(v):
     raise ValueError('Unknown import provider '+v)
 
 def apply(here,root,sdk,jobs,source,put,one):
-    tree=root/'source/xexrecomp_port/generated/game'
-    layout=source(tree/'ppc_func_mapping.cpp').split('const PPCImport PPCImports[] = {',1)[1]
     contract=json.loads(source(here/'desktop_services.json'))
-    descriptors=[(n,int(i)) for n,i in re.findall(r'\{"([^"]+)",\s*(\d+)\}',layout)]
+    descriptors=title_imports(root,source)
     if not (len(contract)==len(set(descriptors))==312 and descriptors==[(l,i) for l,i,_ in contract]):
         raise ValueError('The compiled title does not match the reviewed USA service list')
     direct=set(INDEX)|set(DIRECT)
@@ -59,11 +59,7 @@ def apply(here,root,sdk,jobs,source,put,one):
         raise ValueError('Unresolved system slots '+str(set(range(len(contract)))-direct-set(found)))
     hits=Counter()
     units=0
-    for i in range(128):
-        key='ppc'+str(i)
-        path=jobs.get(key,tree/f'ppc_recomp.{i}.cpp')
-        buf=path.read_bytes()
-        if b'ppc_import' not in buf:continue
+    for i,key,buf in title_units(jobs,root,b'ppc_import'):
         unit=buf.decode('utf-8-sig')
         used=set()
         def bind(m):
@@ -80,7 +76,7 @@ def apply(here,root,sdk,jobs,source,put,one):
         preamble+='\n'.join('extern "C" void GammaApi_'+n+'(PPCContext&,uint8_t*);' for n in sorted(used))
         jobs[key]=put(f'linked_unit_{i}.cpp',preamble+'\n'+unit)
         units+=1
-    if sum(hits.values())!=968 or units!=20:
+    if (sum(hits.values()),units)!=(PROFILE['service_sites'],PROFILE['service_units']):
         raise ValueError(f'Unexpected title service sites {sum(hits.values())} in {units} units')
 
     dispatch=source(jobs['cpu/dispatch'])

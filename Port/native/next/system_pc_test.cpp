@@ -74,7 +74,7 @@ uint64_t send(unsigned ordinal, std::initializer_list<uint64_t> args) {
     auto before = context(args);
     auto after = before;
     auto fn = titleEntry(ordinal);
-    assert(fn && probes[0][ordinal]);
+    assert(fn && registered[0][ordinal]);
     covered[ordinal] = true;
     fn(after, g_base);
     before.r[3] = after.r[3];
@@ -168,6 +168,10 @@ void strings() {
 }
 
 void memory() {
+    auto release = [] {
+        W32(scratch + 4, 0);
+        assert(!send(0xDC, {scratch, scratch + 4, mem::kMemRelease}));
+    };
     W32(scratch, 0); W32(scratch + 4, 0x2032);
     assert(!send(0xCC, {scratch, scratch + 4, mem::kMemReserve | mem::kMemCommit, 4}));
     const auto at = R32(scratch); sample(at); sample(R32(scratch + 4));
@@ -175,13 +179,11 @@ void memory() {
     assert(send(0xC4, {at}) == 4);
     assert(!send(0xE1, {scratch, scratch + 4, 2, scratch + 8, 0})); sample(R32(scratch + 8));
     assert(send(0xE1, {0, 0, 4, 0, 1}) == kInvalidParameter);
-    W32(scratch + 4, 0);
-    assert(!send(0xDC, {scratch, scratch + 4, mem::kMemRelease}));
+    release();
     W32(scratch, 0); W32(scratch + 4, 16384);
     fragment(__imp__sub_824C72B8, {scratch, scratch + 4, mem::kMemReserve | mem::kMemCommit, 4});
     sample(R32(scratch)); sample(R32(scratch + 4));
-    W32(scratch + 4, 0);
-    assert(!send(0xDC, {scratch, scratch + 4, mem::kMemRelease}));
+    release();
     W32(scratch, 0x100); assert(!send(0xC6, {scratch})); bytes(scratch, 28);
     W32(scratch, 0); assert(send(0xC6, {scratch}) == kBufferTooSmall);
     for (auto n : {1u, 64u, 4095u, 4096u, 65536u}) {
@@ -210,8 +212,8 @@ void handles() {
     assert(send(0xAF, {1, scratch + 8, 0, 0, 0, 0, zero}) == kTimeout);
     assert(!send(0x105, {p})); assert(!send(0xCF, {h}));
     auto t = CurrentRef();
-    auto body = mem::AllocSystem(0x400, 64);
-    t->id = 0x40; t->kthread = body; W8(body, 6); Bind(t, body);
+    t->id = 0x40;
+    const auto body = bindBody(t);
     auto thread = NewHandle(t);
     assert(!send(0x10B, {t->id, scratch}) && R32(scratch) == body);
     assert(send(0x10B, {0xBAD, scratch}) == kInvalidParameter);

@@ -1,5 +1,6 @@
 """Add an independent controller prompt set. The ordinary Xbox and keyboard paths remain intact."""
 import hashlib
+from title_code import RENDERERS
 def adapt(here,sdk,jobs,source,put,one):
     header='#ifndef NOMINMAX\n#define NOMINMAX\n#endif\n#include "b5/pspad.hpp"\n#include "b5/fury.hpp"\n'
     header+='// PS '+hashlib.sha256((here/'b5/pspad.hpp').read_bytes()+(here/'b5/fury.hpp').read_bytes()).hexdigest()+'\n'
@@ -79,8 +80,7 @@ def adapt(here,sdk,jobs,source,put,one):
     tr=ru()?&psShort:&psTitle;
  }''')
     jobs['+menu']=put('ps_menu.cpp',header+s)
-    for api in ('d3d12','d3d11','vulkan'):
-        job='gpu/'+api
+    for job in RENDERERS:
         s=source(jobs[job])
         s=one(s,'    bool GammaActive() const { return gamma_image && (!gamma_prompt || GammaUseKeys()); }','''    Texture* ps_image=nullptr;
     unsigned promptId=0;
@@ -114,6 +114,6 @@ def adapt(here,sdk,jobs,source,put,one):
         s=re.sub(r'if\s*\(tex && tex->GammaActive\(\)\)\s*\{\s*tex\s*=\s*tex->gamma_image;',r'if(auto* active=tex?tex->GammaImage():nullptr){\n        tex=active;',s)
         s=s.replace('if (tex->GammaActive()) tex=tex->gamma_image;', 'if (auto* active=tex->GammaImage()) tex=active;')
         assert 'GammaActive()' not in s and 'tex->gamma_image' not in s
-        jobs[job]=put('ps_'+api+'.cpp',header+s)
+        jobs[job]=put(job.replace('gpu/','ps_')+'.cpp',header+s)
     print('GAMMA PlayStation: SDL type, touchpad switch, keyboard / controller hot swap, GPC2 set',flush=True)
 

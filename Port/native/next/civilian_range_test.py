@@ -1,17 +1,10 @@
 """Offline stock/candidate pedestrian gates. The checker never opens a game or save."""
-import argparse, hashlib, json, os, subprocess as sp, sys
-from pathlib import Path
-sys.dont_write_bytecode = True
-from camera_hook_inspect import DATA, NATIVE, ROOT, dest, number, ranges, word
-from civilian_range import adapt
+import hashlib, json
+from next.camera_hook_inspect import DATA, dest, number, ranges, word
+from next.civilian_range import adapt
+from source_edit import digest, one, part as between, source
+from test_bench import NATIVE, ROOT, TITLE_PACK, adapter_flags, overlay_arguments, overlay_session
 
-def source(path): return path.read_text('utf-8-sig')
-def one(s,a,b):
-    if s.count(a)!=1: raise ValueError(a)
-    return s.replace(a,b)
-def between(text,start,stop):
-    at=text.index(start)
-    return text[at:text.index(stop,at+len(start))]
 def crosscheck():
     assert hashlib.sha256(DATA).hexdigest()==source(NATIVE/'pcdata.sha256').strip()
     assert [dest(i) for i in [0x82149570,0x821664A0,0x82154E70,word(0x820091a4)]]==[0x82257648,0x82258558,0x82324300,0x82258868]
@@ -20,51 +13,24 @@ def crosscheck():
     print('PASS USA image. Tick 82258868, ambient update 82258558, marker 82324300, cap 20',flush=True)
 
 def main():
-    parser=argparse.ArgumentParser()
-    parser.add_argument('--baseline',required=True,type=Path)
-    parser.add_argument('--work',required=True,type=Path)
-    parser.add_argument('--syntax',action='store_true')
+    parser=overlay_arguments(__doc__)
     parser.add_argument('--syntax-only',action='store_true')
-    args=parser.parse_args()
-    d=args.baseline.resolve();z=args.work.resolve()
-    if z==d or d in z.parents or z in d.parents or (z/'GAMMA.exe').exists():raise ValueError('Use private scratch storage')
-    z.mkdir(parents=True,exist_ok=True)
+    args,d,work=overlay_session(parser)
     crosscheck()
     jobs={f'ppc{i}':d/f'data_pc_unit_{i}.cpp' for i in (5,12)}
     jobs['+settings']=d/'city_fix_settings.cpp'
     old={key:source(path) for key,path in jobs.items()}
-    def put(name,text):
-        p=z/name;p.write_text(text,'utf-8',newline='\n');return p
-    def run(cmd):
-        res=sp.run(cmd,cwd=z,capture_output=True,env=dict(os.environ,TEMP=str(z),TMP=str(z)),
-                   creationflags=sp.IDLE_PRIORITY_CLASS|sp.CREATE_NO_WINDOW,timeout=140)
-        if res.stderr:print(res.stderr.decode(errors='replace')[:1800],flush=True)
-        if res.stdout:print(res.stdout.decode(errors='replace'),flush=True)
-        res.check_returncode()
-        return res.stdout.decode(errors='replace')
-    adapt(NATIVE,ROOT,jobs,source,put,one)
-    plan=json.loads(sp.check_output(['ninja','-C',ROOT/'build','-t','compdb','-x']))
-    def flags(k):
-        label='app/main' if k=='+settings' else 'cpu/dispatch' if k.startswith('+') else ('ppc_recomp.'+k[3:])
-        job,=[j for j in plan if 'HulkXexNative.dir/' in j['output'] and j['output'].endswith('/'+label+'.cpp.obj')]
-        cc=job['command'].split(' -MD -MT ')[0].split()
-        for path in (NATIVE/'base',NATIVE,NATIVE/'ui',NATIVE/'base/ui',NATIVE/'base/mods'):
-            cc.extend(['-I',path])
-        if k=='+settings':cc.append('-DNOMINMAX')
-        return cc
+    adapt(NATIVE,ROOT,jobs,source,work.put,one)
     if args.syntax or args.syntax_only:
         for k,v in jobs.items():
-            run(flags(k)+['-fsyntax-only',v])
-            print('PASS syntax',k,flush=True)
+            work.check_syntax(k,v)
     if args.syntax_only:return
     new={key:source(path) for key,path in jobs.items()}
-    test=put('pedestrian_harness.cpp',harness(old,new))
-    exe=z/'pedestrian_harness.exe'
-    run(flags('+test')+['-UNDEBUG',test,'-fuse-ld=lld','-Xlinker','/threads:1','-o',exe])
-    result=run([exe, NATIVE.parent/'QA/StaticCity/GammaResources/Gamma-PC.gdat'])
-    put('results.json',json.dumps({'test':result.splitlines(),'syntax':args.syntax,
+    test=work.put('pedestrian_harness.cpp',harness(old,new))
+    result=work.run([work.build('pedestrian_harness',adapter_flags('+test'),test), TITLE_PACK])
+    work.put('results.json',json.dumps({'test':result.splitlines(),'syntax':args.syntax,
            'pack_sha256':hashlib.sha256(DATA).hexdigest(),
-           'sources':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in jobs.values()}},indent=2))
+           'sources':{p.name:digest(p) for p in jobs.values()}},indent=2))
 
 def harness(old, new):
     # Compile the exact arithmetic, caller checks and conditional branches
@@ -91,8 +57,7 @@ def harness(old, new):
         s+=between(markers,'// 823245C4 ','loc_82324634:')
         s+='loc_82324634: return true;\nloc_82324678:return false;\n}\n}\n'
         return s
-    lines=['#define NOMINMAX','#define WIN32_LEAN_AND_MEAN','#include <windows.h>',
-           '#include <cassert>','#include <cstdio>','#include "cpu/ppc_ops.h"']
+    lines=['#include "test_headers.hpp"','#include "cpu/ppc_ops.h"']
     lines+=[source(NATIVE/'next/city_fix_options.inc'),
             between(new['ppc5'],'namespace gamma_city::pedestrians {','\n}')+'\n}',
             new['+settings'][len(old['+settings']):],gates(old,'stock'),gates(new,'candidate')]
@@ -101,10 +66,7 @@ def harness(old, new):
     lines.append(r"""
 int main(int argc, char** argv){
     assert(argc==2);
-    auto* base=static_cast<uint8_t*>(VirtualAlloc(nullptr,1ull<<32,MEM_RESERVE,PAGE_NOACCESS));
-    assert(base);
-    assert(VirtualAlloc(base+0x10000,0x30000,MEM_COMMIT,PAGE_READWRITE));
-    assert(VirtualAlloc(base+0x82000000u,0x100000,MEM_COMMIT,PAGE_READWRITE));
+    auto* base=reserveGuest(1ull<<32,{{0x10000,0x30000},{0x82000000u,0x100000}});
     auto* f=std::fopen(argv[1],"rb"); assert(f);
 """ + f'assert(!std::fseek(f,{offset},SEEK_SET));assert(std::fread(base+{address}u,1,{end-address},f)=={end-address});' + r"""
     std::fclose(f);

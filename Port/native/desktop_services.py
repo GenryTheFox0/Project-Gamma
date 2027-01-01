@@ -36,23 +36,11 @@ def adapt(here, objects, source, put, one):
 if __name__ == '__main__':
     # Compile a throwaway host against the same ABI and Complete() as Beta 4.
     # Neither the installed game nor the build output is touched by this test.
-    from pathlib import Path
-    import json
-    import subprocess as sp
-    import tempfile
+    from source_edit import part, source
+    from test_bench import NATIVE, RUNTIME, include, scratch, unit_flags
 
-    here = Path(__file__).resolve().parent
-    from gamma_workspace import build_root
-    build = build_root() / 'build'
-    plan = json.loads(sp.check_output(['ninja', '-C', build, '-t', 'compdb', '-x']))
-    [unit] = [e for e in plan if 'HulkXexNative.dir/' in e['output']
-              and e['output'].endswith('/runtime/xam/xam.cpp.obj')]
-    cc = unit['command'].split(' -MD -MT ')[0].split() + ['-I', str(here)]
-    sdk = Path(unit['file']).read_text(encoding='utf-8-sig')
-    code = (here / 'desktop_services_test.cpp').read_text(encoding='utf-8-sig')
-    code += '\n' + sdk[sdk.index('namespace xam {'):sdk.index('uint32_t NewEnumerator(')] + '\n}\n'
-    with tempfile.TemporaryDirectory(prefix='GammaDesktopServices-') as tmp:
-        exe = Path(tmp) / 'desktop_services_test.exe'
-        sp.run(cc + ['-UNDEBUG', '-x', 'c++', '-', '-o', str(exe), '-luser32', '-lgdi32'], input=code.encode(),
-               cwd=tmp, check=True)
-        sp.run([exe], cwd=tmp, check=True, timeout=20)
+    code = source(NATIVE / 'desktop_services_test.cpp')
+    code += '\n' + part(source(RUNTIME / 'xam/xam.cpp'), 'namespace xam {', 'uint32_t NewEnumerator(') + '\n}\n'
+    with scratch('GammaDesktopServices-') as work:
+        flags = unit_flags('xam/xam') + include(NATIVE) + ['-luser32', '-lgdi32']
+        work.run([work.build('desktop_services_test', flags, code=code)], timeout=20)

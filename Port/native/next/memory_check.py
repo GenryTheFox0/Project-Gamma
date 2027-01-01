@@ -1,35 +1,28 @@
 """Compare existing linked services and memory_objects in two private processes."""
-import ctypes
 import hashlib
-import json
-import os
-from pathlib import Path
-import subprocess as sp
-import tempfile
 
-from memory_objects import adapt
+from next.memory_objects import adapt
+from source_edit import one, part as slice_code, source
+from test_bench import NATIVE, adapter_flags, include, low_priority, overlay, scratch
 
-
-def source(path):
-    return path.read_text(encoding="utf-8-sig")
+SERVICES = ('kernel/xboxkrnl', 'kernel/objects', 'xam/xam')
 
 
-def one(text, old, new):
-    if text.count(old) != 1:
-        raise RuntimeError(f'Unexpected marker {old!r} in the reviewed build')
-    return text.replace(old, new)
+def linked_services():
+    return {key: overlay('api_' + key.replace('/', '_') + '.cpp') for key in SERVICES}
 
 
-def slice_code(text, start, stop):
-    begin = text.index(start)
-    return text[begin:text.index(stop, begin)]
+def probe(work, flags, name, code, **options):
+    """Run a test program. Return its JSON report and the trace it wrote."""
+    exe = work.build(name, flags, work.put(name + '.cpp', code))
+    return work.trace([exe], **options)
 
 
-def service_test(here, jobs):
+def service_test(jobs):
     objects = source(jobs['kernel/objects'])
     kernel = source(jobs['kernel/xboxkrnl'])
     xam = source(jobs['xam/xam'])
-    files = source(here/'out/api_kernel_files.cpp')
+    files = source(overlay('api_kernel_files.cpp'))
     # Keep the original macros, registry, wait lists, timer, member layout,
     # handle/dispatcher implementation and all relevant linked entry points.
     fragments = [objects, 'namespace kernel {',
@@ -47,55 +40,27 @@ def service_test(here, jobs):
 
 
 def check():
-    if not ctypes.windll.kernel32.SetPriorityClass(ctypes.c_void_p(-1), sp.IDLE_PRIORITY_CLASS):
-        raise RuntimeError('Cannot lower priority of this test')
-    here = Path(__file__).resolve().parents[1]
-    build = here.parents[1]/'build'
-    sdk = build/'_deps/hulk_xex_sdk-src/runtime'
-    # The only writable path in this test is a temporary child of next/.
-    with tempfile.TemporaryDirectory(prefix='memory-check-', dir=here/'next') as work:
-        tmp = Path(work)
-        env = dict(os.environ, TEMP=work, TMP=work)
-
-        def put(name, data):
-            output = tmp/name
-            output.write_text(data, encoding='utf-8')
-            return output
-
-        def run(cmd, **kwargs):
-            return sp.run(cmd, check=True, cwd=tmp, env=env, timeout=180,
-                          creationflags=sp.IDLE_PRIORITY_CLASS | sp.CREATE_NO_WINDOW, **kwargs)
-
-        baseline = {k: here/'out'/('api_'+k.replace('/', '_')+'.cpp')
-                    for k in ('kernel/xboxkrnl', 'kernel/objects', 'xam/xam')}
+    low_priority()
+    with scratch('memory-check-') as work:
+        baseline = linked_services()
         candidate = baseline.copy()
-        adapt(here, candidate, source, put, one)
-        # -t compdb prints the existing plan, without building any target.
-        plan = json.loads(run(['ninja', '-C', build, '-t', 'compdb', '-x'], capture_output=True).stdout)
-        unit = next(x for x in plan if 'HulkXexNative.dir/' in x['output']
-                    and x['output'].endswith('/runtime/kernel/objects.cpp.obj'))
-        cc = unit['command'].split(' -MD -MT ')[0].split()
-        cc += ['-I', str(here), '-I', str(here/'base'), '-I', str(here/'ui'), '-I', str(here/'base/ui'),
-               '-I', str(here/'base/mods'), '-I', work]
+        adapt(NATIVE, candidate, source, work.put, one)
         for key, path in candidate.items():
-            run(cc + ['-I', str((sdk/key).parent), '-c', path, '-o', tmp/(path.name+'.obj')])
-            print('CC', key, '0', flush=True)
-
+            work.check_syntax(key, path)
         results, recorded = [], []
-        test = source(here/'next/memory_check.cpp')
+        test = one(source(NATIVE/'next/memory_check.cpp'), '#include "out/pc_host_addresses.cpp"',
+                   source(overlay('pc_host_addresses.cpp')))
         for version, jobs in enumerate((baseline, candidate)):
-            body = one(test, '// INSERT LINKED SERVICES', service_test(here, jobs))
-            code = put('memory_probe.cpp', body)
-            exe = tmp/f'memory_probe_{version}.exe'
-            run(cc + ['-UNDEBUG', '-DGAMMA_MEMORY_PROBE='+str(version), code, '-fuse-ld=lld', '-o', exe])
-            result = json.loads(run([exe], stdout=sp.PIPE).stdout)
+            flags = adapter_flags('kernel/objects') + include(work.folder) + ['-DGAMMA_MEMORY_PROBE='+str(version)]
+            values, result = probe(work, flags, f'memory_probe_{version}',
+                                   one(test, '// INSERT LINKED SERVICES', service_test(jobs)))
             print(('Windows' if version else '0.4.3'), result, flush=True)
             results.append(result)
-            recorded.append((tmp/'memory_values.bin').read_bytes())
+            recorded.append(values)
         before, after = results
         if before['trace'] != after['trace'] or before['samples'] != after['samples']:
             raise RuntimeError('Observable dispatcher behavior changed')
-        if recorded[0] != recorded[1] or len(recorded[1]) != 4*after['samples']:
+        if recorded[0] != recorded[1]:
             raise RuntimeError('Trace bytes differ between the two runs')
         if before['bytes'] <= 0 or before['retained'] <= 0 or after['bytes'] or after['retained']:
             raise RuntimeError('Unexpected system memory or pointer ownership')

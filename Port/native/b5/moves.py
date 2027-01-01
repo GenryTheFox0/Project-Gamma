@@ -1,5 +1,7 @@
 """Quick moves use the existing game-report buttons after normal input and UI handling."""
 import hashlib
+from renderer_text import press_key
+from title_code import RENDERERS
 
 def adapt(here,sdk,jobs,source,put,one):
     header='#include "b5/moves.hpp"\n// moves '+hashlib.sha256((here/'b5/moves.hpp').read_bytes()).hexdigest()+'\n'
@@ -48,19 +50,14 @@ void quickReport(input::Pad& p){
     mark='    if(port==0)gamma_map::poll(p.buttons,p.lx,p.ly,p.ry);'
     s=one(s,mark,mark+'\n    if(port==0)quickReport(p);')
     jobs['xam/input']=put('moves_input.cpp',header+s)
-    for api in ('d3d12','d3d11','vulkan'):
-        job='gpu/'+api
+    for job in RENDERERS:
         s=source(jobs[job])
         mark='    }))g_capture.store(true);'
         s=one(s,mark,mark+'''
     gamma_moves::afterReturn(gamma_fury::play.reverse && !gamma_fury::play.active &&
         !gamma_fury::play.red && gamma_fury::inGame.load(),[](unsigned vk){
         if(!vk)return;
-        HWND w=static_cast<HWND>(app::Window());
-        PostMessageW(w,WM_KEYDOWN,vk,1);
-        PostMessageW(w,WM_KEYDOWN,vk,(1ll<<30)|1);
-        PostMessageW(w,WM_KEYUP,vk,(3ll<<30)|1);
-    });''')
-        jobs[job]=put('moves_'+api+'.cpp',header+s)
+'''+press_key('vk')+'''    });''')
+        jobs[job]=put(job.replace('gpu/','moves_')+'.cpp',header+s)
     print('GAMMA quick moves: charged jump and three attack taps at the player input boundary',flush=True)
 

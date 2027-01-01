@@ -1,15 +1,5 @@
 // Assembled by audio_test.py, independent of the installation and endpoint.
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#include <algorithm>
-#include <array>
-#include <atomic>
-#include <cassert>
-#include <cstdio>
-#include <cmath>
-#include <random>
-#include <vector>
+#include "test_headers.hpp"
 #include "kernel/kernel.h"
 #include "mixer_pc.hpp"
 #include "mixer_pc.inc"
@@ -23,14 +13,7 @@ constexpr unsigned voice=first+128, state=voice+184, head=voice+20, view=first+5
 constexpr unsigned item=first+0x800, src=first+0x1000, out=first+0x7000;
 constexpr unsigned driver=first+0xa000, hooks=first+0xa100;
 constexpr unsigned stopped=0x82110004u, changed=0x82110008u, retired=0x8211000cu, repeat=0x82110010u;
-namespace kernel {
-uint8_t* g_base;
-uint8_t TakeDisplayLock(uint32_t key) { assert(key==graph&&!R32(key)); W32(key,pcr); return 1; }
-void DropDisplayLock(uint32_t key,uint8_t prior) {
-    assert(key==graph && R32(key)==pcr && prior==1);
-    W32(key,0);
-}
-}
+#include "test_mixer.hpp"
 namespace mem {
 bool IsCommitted(uint32_t va) {
     return (va>=first && va<first+extent) || (va>=0x82092000 && va<0x82094000);
@@ -38,23 +21,21 @@ bool IsCommitted(uint32_t va) {
 }
 namespace logx { void Write(Level,const char*,...) {} }
 namespace gamma16 { static uint32_t SubmitPacket(uint32_t,uint32_t) { std::abort(); } }
-void ppc_icall(PPCContext&,uint8_t*,uint32_t) { std::abort(); }
-void ppc_jump_ctr(PPCContext&,uint8_t*) { std::abort(); }
-[[noreturn]] void ppc_trap(PPCContext&,uint32_t,const char*) { std::abort(); }
 PPC_FUNC(reference_82738BA0) { std::memset(base+uint32_t(ctx.r[3]),uint8_t(ctx.r[4]),uint32_t(ctx.r[5])); }
 // ORIGINAL FUNCTIONS
 
-std::array<PPCFunc*,300> imports{};
 PPCFunc** table;
-using Snapshot=std::array<uint8_t,extent>;
 using Event=std::array<uint32_t,5>;
 std::vector<Event> events;
+// Record a callback of the title with its two first arguments.
+void note(uint32_t kind,PPCContext& c,uint32_t last) {
+    events.push_back({kind,uint32_t(c.r[3]),uint32_t(c.r[4]),last,R32(graph+4)});
+    c.r[3]=0;
+}
 void setup() {
     assert(GetPriorityClass(GetCurrentProcess())==IDLE_PRIORITY_CLASS);
-    g_base=static_cast<uint8_t*>(VirtualAlloc(nullptr,0x83090000ull,MEM_RESERVE,PAGE_NOACCESS));
-    assert(g_base);
-    for (unsigned at : {first,0x20000u,0x82000000u,0x82040000u,0x82080000u,0x82090000u,0x828c0000u,0x83070000u})
-        assert(VirtualAlloc(g_base+at,65536,MEM_COMMIT,PAGE_READWRITE));
+    g_base=reserveGuest(0x83090000ull,{{first},{0x20000u},{0x82000000u},{0x82040000u},{0x82080000u},{0x82090000u},
+                                       {0x828c0000u},{0x83070000u}});
     // Scalar constants from the verified USA mixer, not a loaded image.
     W32(0x820005a0,0); W32(0x82001224,0x41000000); W32(0x82004388,0x40800000);
     W32(0x8204aa44,0x38000000); W32(0x82092a60,0x3f000000);
@@ -63,10 +44,7 @@ void setup() {
     W64(0x82083d78,0x3df0000000000000ull);
     for (unsigned i=0;i<8;++i) W32(0x82093220+4*i,std::bit_cast<uint32_t>(float(i)));
     W32(0x82092fa0,0x828daff8); W32(0x82092e74,0x828d2c60); W32(0x828ca6ec,0x828ca6f0);
-    imports[296]=[](PPCContext& c,uint8_t*){c.r[3]=1;};
-    imports[297]=[](PPCContext& c,uint8_t*){assert(c.r[3]==1); c.r[3]=2;};
-    imports[231]=[](PPCContext& c,uint8_t*){TakeDisplayLock(uint32_t(c.r[3])); c.r[3]=0;};
-    imports[230]=[](PPCContext& c,uint8_t*){DropDisplayLock(uint32_t(c.r[3]),1); c.r[3]=0;};
+    installLocks();
     table=static_cast<PPCFunc**>(VirtualAlloc(nullptr,3401238ull*sizeof(PPCFunc*),MEM_RESERVE,PAGE_NOACCESS));
     auto add=[](uint32_t pc,PPCFunc* fn) {
         auto* slot=table+((pc-0x82110000u)>>2);
@@ -76,17 +54,15 @@ void setup() {
     add(0x828daff8,reference_828DAFF8);
     add(0x828d2c60,reference_828D2C60);
     add(stopped,[](PPCContext& c,uint8_t*){
-        events.push_back({stopped,uint32_t(c.r[3]),uint32_t(c.r[4]),0,R32(graph+4)});
-        c.r[3]=0;
+        note(stopped,c,0);
     });
     add(changed,[](PPCContext& c,uint8_t*){
-        events.push_back({changed,uint32_t(c.r[3]),uint32_t(c.r[4]),uint32_t(c.r[5]),R32(graph+4)});
         W8(voice+172,uint8_t((R8(voice+172)&~c.r[4])|c.r[5]));
-        c.r[3]=0;
+        note(changed,c,uint32_t(c.r[5]));
     });
     add(retired,[](PPCContext& c,uint8_t*){
-        events.push_back({retired,uint32_t(c.r[3]),uint32_t(c.r[4]),uint32_t(c.r[5]),R32(graph+4)});
-        W32(head,head); W32(head+4,head); c.r[3]=0;
+        W32(head,head); W32(head+4,head);
+        note(retired,c,uint32_t(c.r[5]));
     });
     add(repeat,[](PPCContext& c,uint8_t*){
         auto p=uint32_t(c.r[3]);
@@ -94,13 +70,11 @@ void setup() {
     });
 }
 uint32_t reference(PPCFunc* fn,uint32_t a,uint32_t b=0,uint32_t c=0) {
-    PPCContext ctx{}; ctx.table=table; ctx.imports=imports.data();
-    ctx.r[1]=sp; ctx.r[3]=a; ctx.r[4]=b; ctx.r[5]=c; ctx.r[13]=pcr;
-    fn(ctx,g_base);
-    assert(ctx.r[1]==sp && ctx.r[13]==pcr && !R32(graph+4));
-    return uint32_t(ctx.r[3]);
+    const auto code=runTitle(fn,table,a,b,c);
+    assert(!R32(graph+4));
+    return code;
 }
-void check(const Snapshot& expected,unsigned test) {
+void check(const State& expected,unsigned test) {
     if (!std::memcmp(expected.data(),g_base+first,extent)) return;
     unsigned j=0;
     while (j<extent && expected[j]==g_base[first+j]) ++j;
@@ -126,7 +100,7 @@ void prep(unsigned n,unsigned hz,unsigned end,unsigned cursor,unsigned offset) {
 }
 void rates() {
     constexpr unsigned frequencies[]={48000,44100,22050,24000,32000,8000,96000,64000};
-    Snapshot before, expected;
+    State before, expected;
     for(unsigned n=0;n<2048;++n) {
         const unsigned hz=frequencies[(n/2)%8];
         const unsigned cursor=rng()%40;
@@ -136,10 +110,9 @@ void rates() {
         if (n%5==2) number(state+48,float(rng()%128)/128.f);
         if (n%5==3) number(state+48,-1.f);
         if (n%7==1) { W32(state+84,0x80); if(!(n&1)) W32(state+76,0x828d2c60); }
-        std::memcpy(before.data(),g_base+first,extent);
+        Block::save(before);
         auto used=reference(reference_828CA5A8,state);
-        std::memcpy(expected.data(),g_base+first,extent);
-        std::memcpy(g_base+first,before.data(),extent);
+        Block::save(expected); Block::restore(before);
         uint32_t actual{};
         assert(pcm::process(state,actual));
         check(expected,n);
@@ -180,14 +153,13 @@ auto loop=[](uint32_t fn,uint32_t owner,uint32_t context) {
     events.push_back({fn,owner,context,0,R32(graph+4)});
 };
 void compareVoice(unsigned n) {
-    Snapshot before, expected;
+    State before, expected;
     events.clear(); W32(0x8307ddb0,30);
-    std::memcpy(before.data(),g_base+first,extent);
+    Block::save(before);
     assert(reference(reference_828B9D28,voice,0,view)==0);
     auto original=events;
     assert(R32(0x8307ddb0)==31);
-    std::memcpy(expected.data(),g_base+first,extent);
-    std::memcpy(g_base+first,before.data(),extent);
+    Block::save(expected); Block::restore(before);
     events.clear(); W32(0x8307ddb0,30);
     assert(pcm::stream(voice,view,pcr,invoke,loop));
     check(expected,n);
@@ -235,7 +207,7 @@ void continuity() {
     std::puts("PASS 393216 continuous six-channel frames across four looping rates");
 }
 void fallbacks() {
-    Snapshot before;
+    State before;
     for(unsigned n=0;n<10;++n) {
         prep(1,48000,1024,0,0);
         queue(9,1024,0,1024,UINT32_MAX);
@@ -251,7 +223,7 @@ void fallbacks() {
             case 8: W32(state+80,0); W32(state+76,0xfffffff0u); break;
             case 9: W32(voice+20,head); break;
         }
-        std::memcpy(before.data(),g_base+first,extent);
+        Block::save(before);
         events.clear();
         assert(!pcm::stream(voice,view,pcr,invoke,loop));
         check(before,30000+n);

@@ -63,9 +63,14 @@ void LocalStorage(PPCContext& ctx,uint8_t* base){
     }
     ctx.r[3]=xam::Complete(overlapped,rc,0);
 }
+// Return the connected slot in r3, or report the error to the title and return -1. Slot 0 also has the keyboard.
+int connected(PPCContext& ctx){
+    const int slot=device(uint32_t(ctx.r[3]));
+    if(slot>=0&&(!slot||input::Poll(slot).connected))return slot;
+    ctx.r[3]=ERROR_DEVICE_NOT_CONNECTED;return -1;
+}
 void Devices(PPCContext& ctx,uint8_t* base){
-    int slot=device(uint32_t(ctx.r[3]));
-    if(slot<0||(slot&&!input::Poll(slot).connected)){ctx.r[3]=ERROR_DEVICE_NOT_CONNECTED;return;}
+    const int slot=connected(ctx);if(slot<0)return;
     auto* out=output(ctx,base,20);if(!out)return;
     std::memset(out,0,20);out[0]=1;out[1]=1;
     store16(out+4,0xf3ff);out[6]=out[7]=255;
@@ -92,8 +97,7 @@ void Controls(PPCContext& ctx,uint8_t* base){
     ctx.r[3]=ERROR_SUCCESS;
 }
 void Vibration(PPCContext& ctx,uint8_t* base){
-    const int slot=device(uint32_t(ctx.r[3]));
-    if(slot<0||(slot&&!input::Poll(slot).connected)){ctx.r[3]=ERROR_DEVICE_NOT_CONNECTED;return;}
+    const int slot=connected(ctx);if(slot<0)return;
     const auto* speeds=output(ctx,base,4);if(!speeds)return;
     if(input::PadConnected(slot))input::Rumble(slot,read16(speeds),read16(speeds+2));
     ctx.r[3]=ERROR_SUCCESS;

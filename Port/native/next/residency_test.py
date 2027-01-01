@@ -1,36 +1,13 @@
 """Differential replay of generated D3D12 code and headless WARP tests.
-Run from native with python -B next/residency_test.py --baseline <out> --work <private-directory> --syntax
+Run from native with python -B -m next.residency_test --baseline <out> --work <private-directory> --syntax
 """
-import argparse
-import hashlib
 import json
-import os
-from pathlib import Path
-import subprocess as sp
-import sys
 
-sys.dont_write_bytecode = True
-from residency import adapt
+from next.residency import adapt
+from source_edit import digest, one, part, source
+from test_bench import NATIVE, RUNTIME as SDK, adapter_flags, overlay_arguments, overlay_session
 
-HERE = Path(__file__).resolve().parent
-NATIVE = HERE.parent
-ROOT = NATIVE.parents[1]
-SDK = ROOT / 'build/_deps/hulk_xex_sdk-src/runtime'
-
-
-def source(path):
-    return Path(path).read_text(encoding='utf-8-sig')
-
-
-def one(text, old, new):
-    if text.count(old) != 1:
-        raise RuntimeError(f'expected unique marker {old[:120]!r}')
-    return text.replace(old, new)
-
-
-def part(text, start, end):
-    a = text.index(start)
-    return text[a:text.index(end, a + len(start))]
+HERE = NATIVE / 'next'
 
 
 def fragment(text, candidate):
@@ -78,65 +55,30 @@ def fragment(text, candidate):
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--baseline', required=True, type=Path)
-    parser.add_argument('--work', required=True, type=Path)
-    parser.add_argument('--syntax', action='store_true')
+    parser = overlay_arguments(__doc__)
     parser.add_argument('--input', default='next_display.cpp', choices=['next_display.cpp','skyline_display.cpp'])
-    args = parser.parse_args()
-    base, work = args.baseline.resolve(), args.work.resolve()
-    if base == work or base in work.parents or work in base.parents or any((work / p).exists()
-        for p in ['GAMMA.exe', 'HULK.SAV', 'Gamma', 'Gamma.version']):
-        raise ValueError('Use a separate test directory')
-    work.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, TEMP=str(work), TMP=str(work))
-
-    def put(name, data):
-        path = work / name
-        path.write_bytes(data.encode('utf-8'))
-        return path
-
-    def execute(command):
-        p = sp.run(command, cwd=work, env=env, capture_output=True, timeout=160,
-                   creationflags=sp.IDLE_PRIORITY_CLASS | sp.CREATE_NO_WINDOW)
-        out = p.stdout.decode(errors='replace')
-        if out:
-            print(out, flush=True)
-        if p.stderr:
-            print(p.stderr.decode(errors='replace')[:5000], flush=True)
-        if p.returncode:
-            raise RuntimeError('Test command failed with ' + str(p.returncode))
-        return out
-
+    args, base, work = overlay_session(parser)
     jobs = {'gpu/d3d12': base / args.input}
     before = source(jobs['gpu/d3d12'])
-    adapt(NATIVE, jobs, source, put, one)
+    adapt(NATIVE, jobs, source, work.put, one)
     after = source(jobs['gpu/d3d12'])
-    plan = json.loads(sp.check_output(['ninja', '-C', ROOT / 'build', '-t', 'compdb', '-x'], env=env,
-                                     creationflags=sp.IDLE_PRIORITY_CLASS | sp.CREATE_NO_WINDOW))
-    [entry] = [p for p in plan if 'HulkXexNative.dir/' in p['output'] and p['output'].endswith('/gpu/d3d12.cpp.obj')]
-    cc = entry['command'].split(' -MD -MT ')[0].split() + ['-DNOMINMAX']
-    for path in (NATIVE / 'base', NATIVE, NATIVE / 'ui', NATIVE / 'base/ui', NATIVE / 'base/mods', SDK / 'gpu'):
-        cc.extend(['-I', path])
     if args.syntax:
-        execute(cc + ['-fsyntax-only', jobs['gpu/d3d12']])
-        print('PASS syntax of full overlaid renderer', flush=True)
+        work.check_syntax('gpu/d3d12', jobs['gpu/d3d12'])
     code = source(HERE / 'residency_warp.inc')
     code = one(code, '// @@FORMATS@@', source(HERE / 'formats_data.inc'))
     code = one(code, '// @@SHARED@@', part(before, 'D3D12_RESOURCE_DESC BufferDesc(', '// D3D12 compare functions')
                + part(source(SDK / 'gpu/compiler.cpp'), 'uint64_t Hash64(', 'HlslKey KeyHlsl(')
                + part(before, 'uint64_t ResolvedKey(uint32_t base,', '// XEX_PERF:'))
     code = one(code, '// @@BOTH@@', fragment(before, False) + fragment(after, True))
-    test = put('residency_compare.cpp', code)
-    exe = work / 'residency_compare.exe'
-    execute(cc + ['-UNDEBUG', '-O2', test, SDK / 'gpu/xenos_format.cpp', '-fuse-ld=lld', '-Xlinker', '/threads:1',
-                  '-ld3d12', '-ldxgi', '-ldxguid', '-o', exe])
-    result = execute([exe])
+    test = work.put('residency_compare.cpp', code)
+    exe = work.build('residency_compare', adapter_flags('gpu/d3d12') + ['-O2'], test, SDK / 'gpu/xenos_format.cpp',
+                     '-ld3d12', '-ldxgi', '-ldxguid')
+    result = work.run([exe])
     if 'PASS residency' not in result:
         raise RuntimeError('missing final test marker')
     inputs = [base / args.input, jobs['gpu/d3d12'], test, exe, *sorted(HERE.glob('residency*.*'))]
-    put('residency_comparison.json', json.dumps({'results':result.splitlines(), 'syntax':args.syntax,
-        'sha256':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs}}, indent=2))
+    work.put('residency_comparison.json', json.dumps({'results':result.splitlines(), 'syntax':args.syntax,
+        'sha256':{p.name:digest(p) for p in inputs}}, indent=2))
 
 
 if __name__ == '__main__':

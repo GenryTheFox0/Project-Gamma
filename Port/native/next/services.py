@@ -8,6 +8,7 @@ The linkage ledger distinguishes those from constants and removed services.
 import json,re
 from pathlib import Path
 from collections import Counter
+from title_code import linked_units
 API=re.compile(r'^GAMMA_LINKED_API\(::kernel::Library::(Kernel|Xam),(0x[\da-fA-F]+),(\w+)\)[ \t]*\{',re.M)
 ARG=re.compile(r'\ba\[(\d+)\]')
 WIDE=re.compile(r'\ba\.Wide\((\d+)\)')
@@ -201,11 +202,7 @@ def adapt(here,root,jobs,source,put,one,fast):
     from next import system_pc
     hits=Counter()
     remaining=Counter()
-    for i in range(128):
-        k=f'ppc{i}'
-        if k not in jobs:continue
-        s=source(jobs[k])
-        if 'GammaApi_' not in s:continue
+    for i,k,s in linked_units(jobs,source):
         declarations=set()
         def bind(m):
             name=m[1]

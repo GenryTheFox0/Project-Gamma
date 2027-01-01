@@ -1,7 +1,7 @@
 from pathlib import Path
-import re,collections
+import re
+from test_bench import GENERATED as src
 h=Path(__file__).parent
-src=h.parents[1]/'source/xexrecomp_port/generated/game'
 spans={}
 for file in src.glob('ppc_recomp.*.cpp'):
  b=file.read_bytes()

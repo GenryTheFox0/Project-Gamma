@@ -31,11 +31,8 @@ internal static class Gamma {
     [DllImport("kernel32",CharSet=CharSet.Unicode)] static extern uint GetPrivateProfileString(string sec,string key,string def,StringBuilder data,uint size,string file);
     [DllImport("kernel32",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool WritePrivateProfileString(string section,string key,string value,string file);
     [DllImport("user32",CharSet=CharSet.Unicode)] static extern bool EnumDisplaySettingsW(string name,int index,IntPtr mode);
-    [DllImport("user32.dll")] internal static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] internal static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")] internal static extern bool ShowWindow(IntPtr h,int mode);
-    [DllImport("user32.dll")] internal static extern bool ReleaseCapture();
-    [DllImport("user32.dll")] internal static extern IntPtr SendMessage(IntPtr h,uint msg,IntPtr w,IntPtr l);
     internal static void Displays(){
         Array.Clear(Hz,0,Hz.Length);
         var mem=Marshal.AllocHGlobal(220);
@@ -75,10 +72,10 @@ internal static class Gamma {
 }
 internal sealed class Choices {
     internal int fps,renderer,screen,scene,lang,profile,volume;
-    internal bool music;
-    internal static readonly string[] options={"TextureDetail","Bloom","Sharpen","EdgeAA","RawMouse","ConfineCursor"};
-    internal static readonly int[] high={2,3,3,2,1,1};
-    internal readonly int[] fine={1,0,0,0,1,1};
+    internal bool music,full;
+    internal static readonly string[] options={"TextureDetail","Bloom","Sharpen","EdgeAA","RawMouse","ConfineCursor","Upscaler","SkipIntro"};
+    internal static readonly int[] high={2,3,3,2,1,1,1,1};
+    internal readonly int[] fine={1,0,0,0,1,1,0,0};
     internal bool sync;
     internal Choices(string file){
         for(int i=0;i<options.Length;i++)fine[i]=Gamma.Number(file,options[i],fine[i],high[i]);
@@ -92,6 +89,7 @@ internal sealed class Choices {
         profile=Math.Max(1,Gamma.Number(file,"Profile",1,6));
         volume=Gamma.Number(file,"LauncherVolume",22,100);
         music=Gamma.Number(file,"LauncherMusic",1,1)!=0;
+        full=Gamma.Number(file,"LauncherFullScreen",0,1)!=0;
         sync=Gamma.Number(file,"Vsync",1,1)==1;
     }
     internal string Fingerprint(){return String.Join("/",fps,renderer,screen,scene,lang,sync,profile,String.Join(",",fine));}

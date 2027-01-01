@@ -20,10 +20,13 @@ LIMIT = 64 << 20
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
-def index(root):
+def index_bytes(root):
     path = safe(sdk.child(root,'index.ind'))
     require(path.stat().st_size <= 8 << 20,'Index too large')
-    b = path.read_bytes()
+    return path.read_bytes()
+
+def index(root):
+    b = index_bytes(root)
     expected = BUILDS.get(sha(b))
     require(expected, 'Unknown INDEX.IND. Select unmodified GAMMA RU or USA data/xenon.')
     offsets = struct.unpack_from('>%dI'%(1+struct.unpack_from('>I',b)[0]),b,4)

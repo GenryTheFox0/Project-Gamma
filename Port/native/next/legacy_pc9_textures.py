@@ -3,6 +3,8 @@ import struct
 import math
 from pathlib import Path
 
+from test_bench import asset_index
+
 # Exercise 2D and cube data, packed tails, DXT1/5, R8 and BGRA swizzle.
 # Their combination is a binding test, not a reconstruction of a scene.
 SAMPLES = ('a_brick_n','fx_cloud_perlin','system_normalmap','fx_cloudsalphanormal_dna',
@@ -12,16 +14,10 @@ SAMPLES = ('a_brick_n','fx_cloud_perlin','system_normalmap','fx_cloudsalphanorma
 
 
 def extract(bank,work):
-    index=(bank/'index.ind').read_bytes()
-    groups=struct.unpack_from('>53I',index,4)
-    start,=(groups[i+1] for i in range(0,52,2)
-             if index[groups[i]:groups[i+1]].split(b'\0')[0]==b'Textures')
-    count=abs(struct.unpack_from('>i',index,start)[0])
     found={}
     with (bank/'TEXTURES.ARC').open('rb') as arc:
-        for i in range(count):
-            off,n,_=struct.unpack_from('>III',index,start+4+4*count+12*i)
-            if not 4096<n<0x200000:continue
+        for group,_,off,n,_ in asset_index(bank):
+            if group!='Textures' or not 4096<n<0x200000:continue
             arc.seek(off)
             header=arc.read(160)
             if not header.startswith(b'LFXT') or b'\0' not in header[4:]:continue
@@ -41,10 +37,7 @@ def extract(bank,work):
     if len(found)!=len(SAMPLES):raise ValueError('Incomplete texture corpus')
     (work/'test-textures.bin').write_bytes(b''.join(found[name] for name in SAMPLES))
     print('Local texture records',len(found),'source bytes',sum(len(v)-28 for v in found.values()))
-    models,=(groups[i+1] for i in range(0,52,2)
-             if index[groups[i]:groups[i+1]].split(b'\0')[0]==b'Models')
-    count=abs(struct.unpack_from('>i',index,models)[0])
-    start,n,_=struct.unpack_from('>III',index,models+4+4*count+12*17)
+    _,_,start,n,_=[record for record in asset_index(bank) if record[0]=='Models'][17]
     with (bank/'MODELS.ARC').open('rb') as arc:
         arc.seek(start)
         data=arc.read(n)

@@ -56,7 +56,7 @@ partial class Launcher {
             int seconds=(int)track.Position.TotalSeconds;
             if(seconds!=previewTime){
                 previewTime=seconds;
-                Invalidate(new Rectangle(0,(int)(630*scale),(int)(460*scale),(int)(104*scale)));
+                Invalidate(new Rectangle(0,(int)((630+tall)*scale),(int)((460+margin)*scale),(int)(104*scale)));
             }
         }
     }
@@ -77,26 +77,35 @@ partial class Launcher {
             if(running){fade.Restart();track.Play();}
             else{track.Pause();track.Volume=0;}
         }
-        PersistAudio();Invalidate();
+        PersistLauncher();Invalidate();
     }
-    void PersistAudio(){
+    void PersistLauncher(){
         if(proof||active!=IntPtr.Zero||!File.Exists(Gamma.Config))return;
         try{
             using(var lease=new FileStream(Gamma.PathOf(@"Gamma\.GammaPC-session.lock"),FileMode.CreateNew,
                                                 FileAccess.ReadWrite,FileShare.None,4096,FileOptions.DeleteOnClose)){
                 Gamma.Write(Gamma.Config,"LauncherVolume",s.volume);
                 Gamma.Write(Gamma.Config,"LauncherMusic",s.music?1:0);
+                Gamma.Write(Gamma.Config,"LauncherFullScreen",FullScreen?1:0);
             }
         }catch(IOException){}catch(UnauthorizedAccessException){}
     }
     void MusicVolume(int x){
-        s.volume=Gamma.Clip((int)Math.Round((x-volumeX)*100.0/volumeW),0,100);
+        SetVolume((int)Math.Round((x-volumeX)*100.0/volumeW));
+    }
+    void SetVolume(int value){
+        s.volume=Gamma.Clip(value,0,100);
         if(s.volume>0&&!s.music)UpdateMusic(true);
         Invalidate();
     }
+    string MusicName(){
+        return s.music?L("Выключить музыку","Pause music","Pausar la música","Pausar a música","Mettre la musique en pause"):
+            L("Включить музыку","Play music","Reproducir música","Tocar música","Lire la musique");
+    }
     void MusicBar(){
         bool activeTrack=s.music&&!mediaError&&active==IntPtr.Zero;
-        bool hot=Hot(80,34,654,48,53);
+        string sound=MusicName(),level=L("Громкость","Volume","Volumen","Volume","Volume");
+        bool hot=Hot(80,34,654,48,53,sound,true);
         Dot(hot?Paper:activeTrack?Lime:Card,57,681,19);
         var c=hot||activeTrack?Ink:Paper;
         if(activeTrack){
@@ -108,21 +117,22 @@ partial class Launcher {
         string elapsed=String.Format("{0}:{1:00}",sec/60,sec%60);
         Label(mediaError?L("Аудио недоступно","Audio unavailable","Sin audio","Sem áudio","Audio indisponible"):elapsed+" / 3:00",89,683,134,19,14,Mid);
         if(!mediaError){
-            Hot(83,198,680,101,25);
+            Hot(83,198,680,101,25,L("Позиция трека","Track position","Posición de la pista","Posição da faixa","Position du morceau"));
             Box(Rule,202,691,88,3,1);Box(Lime,202,691,sec*88/180,3,1);
         }
-        bool sound=Hot(82,307,661,34,39);
-        Color speaker=sound?Lime:s.volume>0?Paper:Dim;
+        bool mute=Hot(82,307,661,34,39,s.volume>0?L("Выключить звук","Mute","Silenciar","Silenciar","Couper le son"):L("Включить звук","Unmute","Activar sonido","Ativar som","Rétablir le son"),true);
+        Color speaker=mute?Lime:s.volume>0?Paper:Dim;
         using(var b=new SolidBrush(speaker))g.FillPolygon(b,new[]{new Point(311,678),new Point(316,678),new Point(322,673),new Point(322,689),new Point(316,684),new Point(311,684)});
         if(s.volume>0){
             using(var p=new Pen(speaker,1.8f)){g.DrawArc(p,317,675,12,12,-52,104);g.DrawArc(p,314,670,21,22,-47,94);}
         }else{RuleAt(326,678,332,684,speaker,1.6f);RuleAt(326,684,332,678,speaker,1.6f);}
-        Hot(81,343,663,99,36);int at=volumeX+s.volume*volumeW/100;
+        Hot(81,343,663,99,36,level);int at=volumeX+s.volume*volumeW/100;
         Box(Rule,volumeX,679,volumeW,4,2);Box(Lime,volumeX,679,at-volumeX,4,2);Dot(Paper,at,681,5);
-        if(musicDrag||hover==81)Label(s.volume+"%",352,695,78,19,13,Mid,false,1);
+        if(musicDrag||Lit(81))Label(s.volume+"%",352,695,78,19,13,Mid,false,1);
     }
-    void Seek(int x){
-        seekPercent=Math.Max(0,Math.Min(1.0,(x-202)/88.0));
+    void Seek(int x){SeekTo((x-202)/88.0);}
+    void SeekTo(double part){
+        seekPercent=Math.Max(0,Math.Min(1.0,part));
         if(track!=null&&playerReady)track.Position=TimeSpan.FromSeconds(seekPercent*179.96);
         previewTime=(int)(seekPercent*179.96);
         Invalidate();

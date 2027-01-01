@@ -2,6 +2,7 @@
 // Project GAMMA / GenryTheFox. Win32 front-end resources, sampled by real EoR draws.
 // The user's original PNGs are kept intact. No presentation hook or second window.
 #pragma once
+#include "com_apartment.h"
 #include <windows.h>
 #include <wincodec.h>
 #include <wrl/client.h>
@@ -43,10 +44,6 @@ inline uint32_t match(const uint8_t* src,size_t span,uint32_t w,uint32_t h,uint3
     && !(id==Loading && _wgetenv(L"GAMMA_UI_LOADING")))return 0;
  return fingerprint(src+131072)==left && fingerprint(src+mid)==right ? id:0;
 }
-struct Apartment {
- HRESULT hr=CoInitializeEx(nullptr,COINIT_MULTITHREADED);
- ~Apartment(){if(SUCCEEDED(hr))CoUninitialize();}
-};
 inline bool loadPng(const wchar_t* file,Surface& pic) {
  Apartment com;
  if(FAILED(com.hr)&&com.hr!=RPC_E_CHANGED_MODE)return false;

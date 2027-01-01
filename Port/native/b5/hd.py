@@ -17,4 +17,4 @@ def adapt(here,sdk,jobs,source,put,one):
             LOGR("GAMMA HD '''+api+''' ready %016llx %ux%u mips=%u",static_cast<unsigned long long>(tex.pack_key),
                  img.width,img.height,unsigned(img.levels.size()));''')
         jobs[job]=put('hd_'+api+'.cpp',s)
-    print("GAMMA HD: BC7 archive packs, PC replacement cache and priority per enabled mod",flush=True)
+    print("GAMMA HD: BC1, BC2, BC3, BC7 and RGBA8 archive packs, PC replacement cache and priority per enabled mod",flush=True)

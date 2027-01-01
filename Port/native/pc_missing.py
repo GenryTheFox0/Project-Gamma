@@ -37,21 +37,14 @@ def add_services(sdk,here,objects,source,put,one,net):
     point='XAM_EXPORT(0x1B, NetDll_WSAGetLastError) { return t_error; }'
     net=one(net,point,point+'''
 XAM_EXPORT(0x1C, NetDll_WSASetLastError){t_error=a[0];return 0;}
-XAM_EXPORT(0x1E, NetDll_WSACloseEvent){
+'''+'\n'.join(f'''XAM_EXPORT({ordinal}, NetDll_WSA{name}Event){{
     auto ref=FromHandle(a[0]);
-    if(!ref||ref->type!=ObjType::Event||!kernel::CloseHandle(a[0])){t_error=6;return 0;}
-    return 1;
-}
-XAM_EXPORT(0x1F, NetDll_WSASetEvent){
-    auto ref=FromHandle(a[0]);
-    if(!ref||ref->type!=ObjType::Event){t_error=6;return 0;}
-    kernel::SetEvent(*ref);return 1;
-}
-XAM_EXPORT(0x20, NetDll_WSAResetEvent){
-    auto ref=FromHandle(a[0]);
-    if(!ref||ref->type!=ObjType::Event){t_error=6;return 0;}
-    kernel::ResetEvent(*ref);return 1;
-}''')
+    if(!ref||ref->type!=ObjType::Event{also}){{t_error=6;return 0;}}
+    {action}return 1;
+}}''' for ordinal,name,also,action in (
+        ('0x1E','Close','||!kernel::CloseHandle(a[0])',''),
+        ('0x1F','Set','','kernel::SetEvent(*ref);'),
+        ('0x20','Reset','','kernel::ResetEvent(*ref);'))))
     xma='#include "voice_ranges.hpp"\n'+source(sdk/'audio/xma.cpp')
     xma=one(xma,'    uint32_t packet = 0;', '    uint32_t bit=0;\n    uint32_t packet = 0;')
     xma=one(xma,'    c.decoder->Packet(static_cast<const uint8_t*>(HostPtr(c.input[c.current] + c.packet * kPacketBytes)), c.pcm);',"""    if(c.packet>=c.packets[c.current])return false;

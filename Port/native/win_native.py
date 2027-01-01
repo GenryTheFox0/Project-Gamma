@@ -1,9 +1,7 @@
 """Bind native PC service calls at compile time in the USA game's generated units."""
-import re
+from title_code import generated,title_imports
 def title_services(here,root,objects,source,one,put):
-    tree=root/'source/xexrecomp_port/generated/game'
-    table=source(tree/'ppc_func_mapping.cpp').split('const PPCImport PPCImports[] = {',1)[1]
-    imports=re.findall(r'\{"([^"]+)",\s*(\d+)\}',table)
+    imports=title_imports(root,source)
     # Index, XAM ordinal, desktop handler, expected references. Fail the
     # build on mismatched generated code rather than patching an unknown slot.
     rows=[
@@ -16,12 +14,12 @@ def title_services(here,root,objects,source,one,put):
         (293,499,'StartMix',2), (294,500,'EndMix',3), (295,501,'SubmitMix',2),
         (306,504,'MixGain',2), (307,503,'MixMask',2),
     ]
-    blocks={i:source(tree/f'ppc_recomp.{i}.cpp') for i in (0,27,65)}
+    blocks={i:source(generated(root)/f'ppc_recomp.{i}.cpp') for i in (0,27,65)}
     blocks[66]=source(objects.pop("ppc66"))
     fallback=[]
     audio=[]
     for slot,ordinal,handler,count in rows:
-        if imports[slot]!=(('xboxkrnl.exe' if slot>=293 else 'xam.xex'),str(ordinal)):
+        if imports[slot]!=(('xboxkrnl.exe' if slot>=293 else 'xam.xex'),ordinal):
             raise ValueError(f'Unexpected slot for {handler}')
         old=f'ppc_import(ctx, base, {slot})'
         if sum(b.count(old) for b in blocks.values())!=count:

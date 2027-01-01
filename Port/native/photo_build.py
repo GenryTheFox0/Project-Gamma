@@ -1,4 +1,5 @@
 from pathlib import Path
+from renderer_text import hold_d3d12,keep_clean_frame,sample_cubic,show_clean_frame
 here=Path(__file__).parent
 def photos(d12,host,entry,one):
     header='#include "coop/settings.h"\n#include "coop/photo.h"\n'
@@ -14,9 +15,7 @@ def photos(d12,host,entry,one):
     lib=(here/'coop/photo_pass.h').read_text(encoding='utf-8')
     lib=lib.split('kDisplayHlsl[]=R"(')[1].split(')";')[0]
     d12=one(d12,'float4 ps(O i) : SV_Target {',lib+'\nfloat4 ps(O i) : SV_Target {')
-    d12=one(d12,'    float4 c = img.SampleLevel(ls, i.uv / size, 0);','''    float4 c;
-    [branch] if(photoOptions.y>0.5)c=EotCubic(i.uv,size);
-    else c=img.SampleLevel(ls, i.uv / size, 0);''')
+    d12=sample_cubic(d12,one)
     d12=one(d12,'    // depth is held reversed\n    c = opts.y','''#if FILTER
     if(photoOptions.x>0.5)c=EotGrade(c,i.uv,src_rect,photoGrade,photoOptions.z);
 #endif
@@ -44,18 +43,8 @@ def photos(d12,host,entry,one):
     d12=one(d12,'    if (!vs || (s.ps && !ps) || (!vs->info.fetches.empty() && !a.streams)) return;', '''    if (!vs || (s.ps && !ps) || (!vs->info.fetches.empty() && !a.streams)) return;
     if(s.ps && s.ps->hash==0x31ffdeda930c6278ull && s.vs->hash==0x8fbb49cb8e16e639ull)
         scene_composite_.store(true,std::memory_order_relaxed);''')
-    d12=one(d12,'        if (dst.res) CopyResolve(*src, dst, r);','''        if (dst.res) CopyResolve(*src, dst, r);
-        if(scene_composite_.exchange(false,std::memory_order_relaxed) && dst.res && dst.gamma_color &&
-           ((w==1280 && h==720) || (!app::Widescreen() && w==640 && h==480)) &&
-           r.rect.x1==0 && r.rect.y1==0 && r.rect.x2==int32_t(w) && r.rect.y2==int32_t(h)){
-            clean_frame_=presents_;clean_key_=ResolvedKey(r.dst_base,src->key);
-        }''')
-    d12=one(d12,'    auto resolved = resolved_.find(ResolvedKey(t.base, 0));','''    auto resolved = resolved_.find(ResolvedKey(t.base, 0));
-    if(photo::Active() && photo::Clean() && (clean_frame_==presents_ || (photo_loop_ && clean_frame_+1==presents_))){
-        auto scene=resolved_.find(clean_key_);
-        if(scene!=resolved_.end() && scene->second.res && scene->second.gamma_frame==clean_frame_)
-            resolved=scene;
-    }''')
+    d12=one(d12,'        if (dst.res) CopyResolve(*src, dst, r);','''        if (dst.res) CopyResolve(*src, dst, r);'''+keep_clean_frame('scene_composite_.exchange(false,std::memory_order_relaxed)','dst.res','src->key'))
+    d12=one(d12,'    auto resolved = resolved_.find(ResolvedKey(t.base, 0));','''    auto resolved = resolved_.find(ResolvedKey(t.base, 0));'''+show_clean_frame('res','(clean_frame_==presents_ || (photo_loop_ && clean_frame_+1==presents_))'))
     d12=one(d12,'    bool capture_swap_ = false;','    bool capture_swap_ = false,photo_loop_=false;')
     # Save the graded scene before ImGui. The readback is only on F5.
     ro=(here/'swap_readback.inc').read_text()
@@ -72,7 +61,7 @@ def photos(d12,host,entry,one):
 '''
     d12=one(d12,'    RenderUi();\n    // QA must see',ro+'    RenderUi();\n    // QA must see')
     d12=one(d12,'    Begin();\n    ResumeOpenQuerySegments();\n\n    fps_frames_++;',
-        '    Begin();\n    photo_loop_=true;\n'+(here/'photo_hold.inc').read_text()+'\n    photo_loop_=false;\n    scene_composite_.store(false); \n    ResumeOpenQuerySegments();\n\n    fps_frames_++;')
+        '    Begin();\n    photo_loop_=true;\n'+hold_d3d12('photo::Active()','photo::Reset();')+'\n    photo_loop_=false;\n    scene_composite_.store(false); \n    ResumeOpenQuerySegments();\n\n    fps_frames_++;')
     entry=entry[:entry.rindex('};')]+'    .languages = {app::kEnglish,app::kFrench},\n};\n'
     from panel import panel
     return panel(d12,one),host,entry

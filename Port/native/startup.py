@@ -1,7 +1,8 @@
 from pathlib import Path
+from gamma_edition import PROFILE
 here=Path(__file__).parent
 def boot_code(host,boot,one):
-    expected=(here/'pcdata.sha256').read_text().strip()
+    expected=(here/PROFILE['pack']).read_text().strip()
     if len(expected)!=64 or any(c not in '0123456789abcdef' for c in expected):raise RuntimeError('Invalid PC asset checksum')
     source=(here/'pcdata.inc').read_text(encoding='utf8').replace('GAMMA_PACKAGE_DIGEST',expected)
     # The installer owns the source format. Only deserialization of PC
@@ -37,7 +38,7 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler''')
         }
         return 2;
     }
-    LOGR("GAMMA Beta 4: native PC data, verified USA content");
+    LOGR("GAMMA Beta 4: native PC data, verified '''+PROFILE['label']+''' content");
 
 '''+host[host.index('    app::HoldHandedFrame();'):]
     host=host.replace('LOGR("Relaunched: %s", IMAGE_XEX)','LOGR("GAMMA PC restarted")')

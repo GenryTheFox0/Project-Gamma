@@ -7,34 +7,10 @@ import re
 from collections import defaultdict
 from functools import lru_cache
 
-NATIVE=Path(__file__).resolve().parents[1]
-ROOT=NATIVE.parents[1]
-TREE=ROOT/'source/xexrecomp_port/generated/game'
-DATA=(ROOT/'Beta4/QA/StaticCity/GammaResources/Gamma-PC.gdat').read_bytes()
-assert DATA[:4]==b'GAM4'
-first=0x82110000;end=0x8219F920
-targets=struct.unpack_from(f'<{(end-first)//16}I',DATA,14*4+24)
-def dest(value):
-    if first<=value<end and value%16==0:return targets[(value-first)//16]
-    return value
-def u32(i):return struct.unpack_from('<I',DATA,i)[0]
-i=14*4+24+(end-first)//4
-libraries=u32(i);i+=4
-for _ in range(libraries):
-    i+=4+u32(i);i+=4+u32(i)*8
-assets=u32(i);i+=4
-for _ in range(assets):i+=12+u32(i)
-n=u32(i);i+=4
-ranges=[]
-for _ in range(n):
-    base,length=struct.unpack_from('<2I',DATA,i);i+=8
-    ranges.append((base,base+length,i));i+=length
-def addr(a):
-    for start,stop,offset in ranges:
-        if start<=a<stop:return offset+a-start
-    raise KeyError(hex(a))
-def peek(a,n=4):
-    p=addr(a);return DATA[p:p+n]
+from test_bench import GENERATED, TitleData
+
+TITLE=TitleData()
+DATA,ranges,dest,addr,peek=TITLE.pack,TITLE.ranges,TITLE.target,TITLE.offset,TITLE.read
 def word(a):return struct.unpack('>I',peek(a))[0]
 def number(a):return struct.unpack('>f',peek(a))[0]
 def string(a):return peek(a,160).split(b'\0')[0]
@@ -47,7 +23,7 @@ def pointers(a):
             yield start+p-offset
             p=DATA.find(group,p+1,offset+stop-start)
 @lru_cache(maxsize=24)
-def unit(i):return (TREE/f'ppc_recomp.{i}.cpp').read_text(encoding="utf-8-sig")
+def unit(i):return (GENERATED/f'ppc_recomp.{i}.cpp').read_text(encoding="utf-8-sig")
 @lru_cache(maxsize=32)
 def methods(i):
     data=unit(i)

@@ -1,13 +1,6 @@
 #include "gpu/compiler.h"
 #include "core/log.h"
-#include <array>
-#include <cassert>
-#include <cstdio>
-#include <cstring>
-#include <filesystem>
-#include <fstream>
-#include <iterator>
-#include <vector>
+#include "test_headers.hpp"
 namespace logx { void Write(Level,const char*,...) {} }
 namespace gpu {
 uint64_t Hash64(const void* data,size_t n,uint64_t seed){

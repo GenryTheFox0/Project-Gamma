@@ -1,9 +1,7 @@
-from pathlib import Path
-import subprocess as sp
-here=Path(__file__).parent.resolve()
-out=here/'out'
-sdk=here.parents[1]/'build/_deps/hulk_xex_sdk-src/runtime'
-actual=(out/'pc_objects.cpp').read_text(encoding="utf-8-sig")
+"""Test the actual wake-up functions of the Windows event overlay."""
+from source_edit import source
+from test_bench import RUNTIME,compiler,include,overlay,scratch
+actual=source(overlay('pc_objects.cpp'))
 s=actual[:actual.index("uint32_t NewHandle(")]
 # The tested wakeup functions below operate on real condition variables.
 # They are isolated from the title's unrelated thread registration machinery.
@@ -57,7 +55,6 @@ int main(){
     puts("Timed waits, pulse wake-all, single wake, wait-all, 100 atomic handoffs passed");
 }
 """
-test=out/'check_windows_events.cpp'
-test.write_text(s)
-sp.run(['clang++.exe','-std=c++20','-O2','-fuse-ld=lld','-D_CRT_SECURE_NO_WARNINGS','-I',sdk,test,'-o',out/'check_windows_events.exe'],cwd=out,check=True)
-sp.run([out/'check_windows_events.exe'],cwd=out,check=True,timeout=12)
+with scratch('gamma-events-') as work:
+    work.run([work.build('events',[compiler(),'-std=c++20','-O2','-D_CRT_SECURE_NO_WARNINGS',*include(RUNTIME)],code=s)],
+             timeout=12)

@@ -1,5 +1,6 @@
 """The original menu opens the library in the title's own swap chain."""
 import os
+from renderer_text import AWARD_MEMBERS,hold_d3d12,render_awards
 
 def integrate(here,objects,source,put,one,d12):
     # The save mount is owned by the content service, not by the render
@@ -22,18 +23,12 @@ bool RequestSaveSafeExit(bool (*closeWindow)()) {
     d12=one(d12,'    void RenderUi();','''    void RenderUi();
     // Descriptor zero is ImGui's font atlas. Achievement handles remain
     // stable until shutdown, including across swap-chain resizing.
-    static constexpr unsigned kAwardLimit=64;
-    std::unordered_map<uint32_t,Texture> award_icons_;
-    std::unordered_map<uint32_t,uintptr_t> award_views_;
-    uintptr_t AwardIcon(uint32_t image);''')
+'''+AWARD_MEMBERS)
     d12=one(d12,' 1, true, ui_heap_);',' 1+kAwardLimit, true, ui_heap_);')
     d12=one(d12,'void D3D12Backend::RenderUi() {',source(here/'award_icon.inc')+'\nvoid D3D12Backend::RenderUi() {')
-    d12=one(d12,'    if (app::kGame.ui) app::kGame.ui(fps_);','''    if (app::kGame.ui) app::kGame.ui(fps_);
-    gamma_awards::Render([&](uint32_t image){return AwardIcon(image);});''')
-    hold=source(here/'photo_hold.inc').strip()
-    if hold not in d12: raise RuntimeError('Unexpected photo hold block')
-    updated=hold.replace('(photo::Active())','(photo::Active() || gamma_awards::Active())')
-    updated=updated.replace('!IsWindow(window))photo::Reset();','!IsWindow(window)){photo::Reset();gamma_awards::Reset();}')
+    d12=render_awards(d12,one)
+    hold=hold_d3d12('photo::Active()','photo::Reset();')
+    updated=hold_d3d12('(photo::Active() || gamma_awards::Active())','{photo::Reset();gamma_awards::Reset();}')
     d12=one(d12,hold,updated)
     awards=source(here/'awards.cpp')
     if os.getenv('GAMMA_TEST_AWARDS'):

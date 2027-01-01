@@ -17,28 +17,34 @@ using System.Windows.Forms;
 [assembly:AssemblyProduct("Project GAMMA Studio")]
 [assembly:AssemblyVersion("0.4.8.0")]
 
-sealed class Studio:Form{
-    [DllImport("user32.dll")]static extern bool SetProcessDPIAware();
-    [DllImport("user32.dll")]static extern bool ReleaseCapture();
-    [DllImport("user32.dll")]static extern IntPtr SendMessage(IntPtr h,int id,IntPtr wp,IntPtr lp);
-    [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="SendMessageW")]static extern IntPtr Cue(IntPtr h,int id,IntPtr wp,string lp);
+sealed class Studio:DrawnWindow{
+    // A text box that shows its accessible name while it is empty. The hint of Windows is too dark for this theme.
+    sealed class SearchBox:TextBox{
+        internal Color Hint;
+        protected override void WndProc(ref Message m){
+            base.WndProc(ref m);
+            if(m.Msg!=15||TextLength>0||Focused)return;
+            using(var ctx=CreateGraphics())TextRenderer.DrawText(ctx,AccessibleName,Font,ClientRectangle,Hint,BackColor,
+                TextFormatFlags.NoPadding|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+        }
+        protected override void OnGotFocus(EventArgs e){base.OnGotFocus(e);Invalidate();}
+        protected override void OnLostFocus(EventArgs e){base.OnLostFocus(e);Invalidate();}
+    }
     const int W=1180,H=634;
     readonly Color bg=C(0x0B1319),card=C(0x122029),lift=C(0x1B3039),line=C(0x28404A),
         ink=C(0xEDF5F6),muted=C(0x9AB2BC),lime=C(0xC4F939),amber=C(0xFFCA55),teal=C(0x65D9CC);
     static Color C(int rgb){return Color.FromArgb(255,(rgb>>16)&255,(rgb>>8)&255,rgb&255);}
     string[] Categories(){ return new string[]{Language.Pick("Все","All"),Language.Pick("Скины","Skins"),Language.Pick("Интерфейс","Interface"),Language.Pick("Звук","Audio"),Language.Pick("Текстуры","Textures"),Language.Pick("Прочее","Other")}; }
     readonly Library lib=new Library();
-    readonly Dictionary<int,Rectangle> hit=new Dictionary<int,Rectangle>();
-    readonly TextBox search=new TextBox();
+    readonly SearchBox search=new SearchBox();
     readonly PrivateFontCollection fonts=new PrivateFontCollection();
     FontFamily display;IntPtr fontPtr;
     Mod selected;
     List<Mod> view=new List<Mod>();
     Graphics g;Bitmap picture;
-    int cat,top,offset,pic,tab,hover=-1;
+    int cat,top,offset,pic,tab;
     string status=File.Exists(Path.Combine(Library.Root,"SDK","gamma_mod.py"))?Language.Pick("Изменения вступят в силу при следующем запуске игры.","Changes take effect the next time you start the game."):Language.Pick("ZIP и упаковка требуют SDK. Распакованные моды можно включать и выключать.","Install the SDK to create or pack ZIP files. You can still enable and disable unpacked mods.");
     bool failure,busy,links;
-    readonly float scale;
     Studio(bool preview){
         Text="GAMMA Studio";FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.CenterScreen;
         KeyPreview=true;DoubleBuffered=true;BackColor=bg;Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -53,29 +59,41 @@ sealed class Studio:Form{
                 if(!display.IsStyleAvailable(FontStyle.Italic))display=null;
             }
         }catch{display=null;}
-        search.BorderStyle=BorderStyle.None;search.BackColor=lift;search.ForeColor=ink;
+        search.BorderStyle=BorderStyle.None;search.BackColor=lift;search.ForeColor=ink;search.Hint=muted;
         search.Font=new Font("Segoe UI",15*scale,FontStyle.Regular,GraphicsUnit.Pixel);
         search.Bounds=new Rectangle((int)(883*scale),(int)(91*scale),(int)(248*scale),(int)(23*scale));
         search.TextChanged+=(a,b)=>{top=0;Filter();};
         search.GotFocus+=(a,b)=>Invalidate();search.LostFocus+=(a,b)=>Invalidate();
-        if(!preview){Controls.Add(search);Cue(search.Handle,0x1501,IntPtr.Zero,Language.Pick("Поиск по названию или автору","Search by name or author"));}
-        MouseMove+=(a,e)=>{int id=At(e.Location);if(id!=hover){hover=id;Cursor=id<0?Cursors.Default:Cursors.Hand;Invalidate();}};
+        if(!preview){Controls.Add(search);LabelSearch();}
+        MouseMove+=(a,e)=>PointerMoved(e.Location);
         MouseDown+=(a,e)=>{
             if(e.Button!=MouseButtons.Left)return;
             int id=At(e.Location);
             if(links&&id<0){links=false;Invalidate();return;}
-            if(id<0&&e.Y<68*scale){ReleaseCapture();SendMessage(Handle,161,(IntPtr)2,IntPtr.Zero);}
+            if(id<0&&e.Y<68*scale){Canvas.ReleaseCapture();Canvas.SendMessage(Handle,161,(IntPtr)2,IntPtr.Zero);}
             else if(id>=0)Act(id);
         };
         MouseWheel+=(a,e)=>{if(e.X<422*scale)Scroll(e.Delta>0?-1:1);else Page(e.Delta>0?-1:1);};
         KeyDown+=(a,e)=>{
             if(e.Control&&e.KeyCode==Keys.F){search.Focus();e.SuppressKeyPress=true;}
-            if(e.KeyCode==Keys.Escape){links=false;search.Clear();ActiveControl=null;Invalidate();}
+            if(e.KeyCode==Keys.Escape){if(links)focus=70;links=false;search.Clear();ActiveControl=null;Invalidate();}
             if(e.KeyCode==Keys.F5)Act(4);
             if(!search.Focused&&e.KeyCode==Keys.Space)Act(20);
         };
         FormClosing+=(a,e)=>{if(busy)e.Cancel=true;};
         RefreshMods(null);ActiveControl=null;
+    }
+    string SearchName(){return Language.Pick("Поиск по названию или автору","Search by name or author");}
+    void LabelSearch(){search.AccessibleName=SearchName();search.Invalidate();}
+    protected override void Press(int id){Act(id);}
+    // Select another mod with the keyboard and keep it in view.
+    protected override bool Navigate(Keys key){
+        int step=key==Keys.Up?-1:key==Keys.Down?1:key==Keys.PageUp?-5:key==Keys.PageDown?5:key==Keys.Home?-view.Count:key==Keys.End?view.Count:0;
+        if(step==0||links||busy||view.Count==0)return true;
+        int from=keyboard&&focus>=100?focus-100+top:view.IndexOf(selected);
+        int next=Math.Max(0,Math.Min(view.Count-1,from+step));
+        Pick(view[next]);top=Math.Max(Math.Min(top,next),next-4);
+        FocusZone(100+next-top);return true;
     }
     void Message(string text,bool error=false){status=text.Replace('\n',' ').Replace('\r',' ');failure=error;Invalidate();}
     void RefreshMods(string id){
@@ -116,36 +134,27 @@ sealed class Studio:Form{
     }
     new void Scroll(int step){top=Math.Max(0,Math.Min(view.Count-5,top+step));Invalidate();}
     void Page(int step){if(selected==null)return;offset=Math.Max(0,Math.Min((tab==1?selected.Conflicts.Count:selected.Files.Count)-3,offset+step));Invalidate();}
-    int At(Point p){foreach(var q in hit)if(q.Value.Contains((int)(p.X/scale),(int)(p.Y/scale)))return q.Key;return -1;}
-    void Zone(int id,int x,int y,int w,int h){if(id>=0)hit[id]=new Rectangle(x,y,w,h);}
-    void Box(int x,int y,int w,int h,Color c,int r=0){
-        using(var b=new SolidBrush(c)){
-            if(r==0){g.FillRectangle(b,x,y,w,h);return;}
-            using(var p=new GraphicsPath()){
-                int d=r*2;p.AddArc(x,y,d,d,180,90);p.AddArc(x+w-d,y,d,d,270,90);
-                p.AddArc(x+w-d,y+h-d,d,d,0,90);p.AddArc(x,y+h-d,d,d,90,90);p.CloseFigure();g.FillPath(b,p);
-            }
-        }
+    void Tab(int id,int x,int y,int w,int h,string name,bool on){
+        var z=AddZone(id,x,y,w,h,name);z.role=AccessibleRole.PageTab;if(on)z.state=AccessibleStates.Selected;
     }
+    void Box(int x,int y,int w,int h,Color c,int r=0){Canvas.Box(g,c,x,y,w,h,r);}
     void T(string text,int x,int y,int w,int size,Color c,bool bold=false,bool center=false,bool brand=false){
+        AddText(text,x,y-18,w,36);
         using(var f=brand&&display!=null?new Font(display,size,FontStyle.Italic,GraphicsUnit.Pixel):
             new Font(bold?"Segoe UI Semibold":"Segoe UI",size,FontStyle.Regular,GraphicsUnit.Pixel))
-        using(var b=new SolidBrush(c))using(var fmt=new StringFormat(StringFormat.GenericTypographic)){
-            fmt.FormatFlags=StringFormatFlags.NoWrap;fmt.Trimming=StringTrimming.EllipsisCharacter;
-            fmt.Alignment=center?StringAlignment.Center:StringAlignment.Near;
-            fmt.LineAlignment=StringAlignment.Center;
+        using(var b=new SolidBrush(c))using(var fmt=Canvas.SingleLine(center))
             g.DrawString(text??"",f,b,new RectangleF(x,y-18,w,36),fmt);
-        }
     }
-    void Line(int x,int y,int a,int b,Color c,float width=1){using(var p=new Pen(c,width))g.DrawLine(p,x,y,a,b);}
+    void Line(int x,int y,int a,int b,Color c,float width=1){Canvas.Line(g,c,x,y,a,b,width);}
     void Dot(int x,int y,Color color){using(var b=new SolidBrush(color))g.FillEllipse(b,x-3,y-3,6,6);}
     static readonly bool HasSdk=File.Exists(Path.Combine(Library.Root,"SDK","gamma_mod.py"));
     static readonly bool HasWorld=File.Exists(Path.Combine(Library.Root,"Gamma World.exe"));
-    void Button(int id,string caption,int x,int y,int w,int h,bool primary=false,bool enabled=true){
+    static string Plain(string caption){return caption.Trim(' ','▶','▾','＋','↗','↑','↓');}
+    void Button(int id,string caption,int x,int y,int w,int h,bool primary=false,bool enabled=true,string name=null){
         if(id==73 && !HasWorld)enabled=false;
         if(!HasSdk && (id==12||id==13||id==14||id==25||id==26))enabled=false;
         Color b=primary?lime:lift;
-        if(!enabled)b=C(0x17262D);else{Zone(id,x,y,w,h);if(hover==id)b=primary?C(0xDCFF89):C(0x2A4650);}
+        if(!enabled){b=C(0x17262D);AddZone(-1,x,y,w,h,name??Plain(caption)).state=AccessibleStates.Unavailable;}else{AddZone(id,x,y,w,h,name??Plain(caption)).icon=name!=null;if(Lit(id))b=primary?C(0xDCFF89):C(0x2A4650);}
         Box(x,y,w,h,b,7);T(caption,x+3,y+h/2,w-6,15,enabled?(primary?bg:ink):C(0x718992),true,true);
     }
     void Mark(int x,int y,int s){
@@ -164,29 +173,32 @@ sealed class Studio:Form{
         Button(5,Language.Pick("Папка Mods","Mods folder"),752,15,127,38);
         Button(6,Language.Pick("▶   Играть","▶   Play"),889,15,132,38,true);
         Line(1047,20,1047,48,line);
-        Zone(1,1062,10,46,48);Line(1077,37,1091,37,hover==1?lime:muted,2);
-        Zone(2,1114,10,54,48);Line(1135,27,1148,40,hover==2?amber:muted,2);Line(1148,27,1135,40,hover==2?amber:muted,2);
+        AddZone(1,1062,10,46,48,Language.Pick("Свернуть","Minimize")).icon=true;Line(1077,37,1091,37,Lit(1)?lime:muted,2);
+        AddZone(2,1114,10,54,48,Language.Pick("Закрыть","Close")).icon=true;Line(1135,27,1148,40,Lit(2)?amber:muted,2);Line(1148,27,1135,40,Lit(2)?amber:muted,2);
         var cats=Categories();int x=24;int[] width={62,95,134,83,115,98};
         for(int i=0;i<cats.Length;i++){
-            int w=width[i];Zone(40+i,x,82,w,37);
-            if(i==cat||hover==40+i)Box(x,82,w,37,i==cat?C(0x273A32):lift,8);
+            int w=width[i];Tab(40+i,x,82,w,37,cats[i],i==cat);
+            if(i==cat||Lit(40+i))Box(x,82,w,37,i==cat?C(0x273A32):lift,8);
             T(cats[i],x,100,w,16,i==cat?lime:ink,true,true);x+=w+5;
         }
         Button(75,"SDK",638,82,65,37,true,File.Exists(Path.Combine(Library.Root,@"SDK\Gamma SDK.exe")));
         Button(74, Language.English ? "Русский" : "English", 710,82,112,37);
-        Box(842,82,314,37,lift,8);Zone(9,842,82,314,37);
+        Box(842,82,314,37,lift,8);AddZone(9,842,82,314,37,SearchName()).field=search;if(search.Focused)using(var p=new Pen(ink,2))g.DrawRectangle(p,842,82,313,36);
         using(var p=new Pen(muted,1.8f))g.DrawEllipse(p,858,93,12,12);
         Line(869,104,874,109,muted,2);
-        if(search.Text.Length==0&&!search.Focused)T(Language.Pick("Поиск по названию или автору","Search by name or author"),883,100,258,14,muted);
+        if(search.Text.Length==0&&!search.Focused)T(SearchName(),883,100,258,14,muted);
     }
+    static string State(Mod m){return m.On?Language.Pick("Включён","Enabled"):Language.Pick("Выключен","Disabled");}
     void Shelf(){
         Box(24,134,378,450,card,12);
         T(Language.Pick("Мои моды","My mods"),44,163,165,21,ink,true);T(view.Count+Language.Pick(" из "," of ")+lib.Items.Count,212,163,97,14,muted,true,true);
-        Button(10,"↑",315,148,31,30,false,top>0);Button(11,"↓",352,148,31,30,false,top+5<view.Count);
+        Button(10,"↑",315,148,31,30,false,top>0,Language.Pick("Список модов вверх","Scroll mods up"));Button(11,"↓",352,148,31,30,false,top+5<view.Count,Language.Pick("Список модов вниз","Scroll mods down"));
         for(int i=0;i<5&&i+top<view.Count;i++){
             var m=view[i+top];int y=191+i*63;bool active=m==selected;
-            Zone(100+i,34,y,358,58);
-            if(active||hover==100+i)Box(34,y,358,58,active?C(0x1B3B40):lift,7);
+            var row=AddZone(100+i,34,y,358,58,m.Name+", "+Categories()[m.Kind]+" "+m.Version+", "+State(m)+
+                (m.On?", "+Language.Pick("порядок ","order ")+m.Priority:"")+(m.Conflicts.Count>0?", "+Language.Pick("конфликты: ","conflicts: ")+m.Conflicts.Count:""));
+            row.role=AccessibleRole.ListItem;if(active)row.state=AccessibleStates.Selected;
+            if(active||Lit(100+i))Box(34,y,358,58,active?C(0x1B3B40):lift,7);
             if(active)Box(34,y+10,3,38,lime);
             Box(48,y+11,36,36,active?C(0x285256):lift,8);
             T(m.Name.Substring(0,1).ToUpperInvariant(),48,y+28,36,18,m.On?lime:muted,true,true,true);
@@ -206,13 +218,13 @@ sealed class Studio:Form{
     void Empty(){
         Box(418,134,738,450,card,12);
         int x=786,y=269;
-        using(var b=new LinearGradientBrush(new Rectangle(670,194,228,147),C(0x214348),card,90f))g.FillEllipse(b,x-75,y-75,150,150);
+        using(var b=new LinearGradientBrush(new Rectangle(670,193,228,153),C(0x214348),card,90f))g.FillEllipse(b,x-75,y-75,150,150);
         for(int j=0;j<3;j++){
             using(var p=new Pen(j==0?lime:teal,3))g.DrawPolygon(p,new[]{new Point(x-40,y+j*15-16),new Point(x,y+j*15-35),new Point(x+40,y+j*15-16),new Point(x,y+j*15+3)});
         }
         bool empty=lib.Items.Count==0;
         T(empty?Language.Pick("Собери свою версию игры","Make your own mod"):Language.Pick("Других совпадений нет","No other results"),449,372,677,27,ink,true,true);
-        T(empty?(HasSdk?Language.Pick("Меняй скины, звуки, текстуры и экраны игры.","Change skins, sounds, textures and menu screens."):Language.Pick("Помести распакованный мод в Mods и нажми «Обновить».","Put an unpacked mod in Mods and click Refresh.")):Language.Pick("Попробуй убрать фильтр или изменить запрос.","Clear the category or try a different search."),449,411,677,17,muted,false,true);
+        T(empty?(HasSdk?Language.Pick("Меняй скины, звуки, текстуры и экраны игры.","Change skins, sounds, textures and menu screens."):Language.Pick("Помести распакованный мод в Mods и нажми «Обновить».","Put an unpacked mod in Mods and select Refresh.")):Language.Pick("Попробуй убрать фильтр или изменить запрос.","Clear the category or try a different search."),449,411,677,17,muted,false,true);
         T(empty?(HasSdk?Language.Pick("Оригинальные файлы останутся на месте.","Your original game files stay untouched."):Language.Pick("Для работы с ZIP добавь SDK из архива релиза.","Choose the SDK in Setup to work with ZIP files.")):"",449,438,677,17,muted,false,true);
         Button(empty?(HasSdk?14:5):15,empty?(HasSdk?Language.Pick("Открыть руководство","Open SDK guide"):Language.Pick("Открыть папку Mods","Open Mods folder")):Language.Pick("Сбросить фильтр","Reset filters"),675,484,220,43);
     }
@@ -226,9 +238,9 @@ sealed class Studio:Form{
             Mark(571,205,44);
             T(Language.Pick("Нет изображения","No preview"),445,276,297,15,muted,false,true);
         }
-        if(m.Pictures.Count>1){Button(23,"‹",447,292,30,29);Button(24,"›",709,292,30,29);}
+        if(m.Pictures.Count>1){Button(23,"‹",447,292,30,29,false,true,Language.Pick("Предыдущее изображение","Previous picture"));Button(24,"›",709,292,30,29,false,true,Language.Pick("Следующее изображение","Next picture"));}
         T(Categories()[m.Kind].ToUpperInvariant(),770,168,195,13,teal,true);
-        Dot(1019,169,m.On?lime:muted);T(m.On?Language.Pick("Включён","Enabled"):Language.Pick("Выключен","Disabled"),1030,168,102,14,m.On?lime:muted,true);
+        Dot(1019,169,m.On?lime:muted);T(State(m),1030,168,102,14,m.On?lime:muted,true);
         T(m.Name,769,207,362,25,ink,true);
         T(Language.Pick("Автор","Author"),770,244,79,15,muted);T(m.Author,852,244,277,15,ink,true);
         T(Language.Pick("Версия","Version"),770,268,79,15,muted);T(m.Version,852,268,277,15,ink,true);
@@ -238,12 +250,13 @@ sealed class Studio:Form{
         Button(25,Language.Pick("Проверить","Check files"),439,347,163,38);Button(26,Language.Pick("Упаковать","Pack ZIP"),612,347,161,38);
         Button(27,Language.Pick("Папка мода","Mod folder"),783,347,167,38);Button(14,Language.Pick("Руководство","SDK guide"),960,347,174,38);
         int clashes=m.Conflicts.Count;
-        Zone(30,439,396,136,42);Zone(31,575,396,172,42);
-        T(Language.Pick("Файлы   ","Files   ")+m.Files.Count,441,418,128,16,tab==0?ink:muted,true);
-        T(Language.Pick("Конфликты   ","Conflicts   ")+clashes,583,418,166,16,clashes>0?amber:tab==1?ink:muted,true);
+        string files=Language.Pick("Файлы   ","Files   ")+m.Files.Count,conflicts=Language.Pick("Конфликты   ","Conflicts   ")+clashes;
+        Tab(30,439,396,136,42,files,tab==0);Tab(31,575,396,172,42,conflicts,tab==1);
+        T(files,441,418,128,16,tab==0?ink:muted,true);
+        T(conflicts,583,418,166,16,clashes>0?amber:tab==1?ink:muted,true);
         int count=tab==0?m.Files.Count:clashes;
         if(count>3){
-            Button(32,"↑",1064,402,30,29,false,offset>0);Button(33,"↓",1104,402,30,29,false,offset+3<count);
+            Button(32,"↑",1064,402,30,29,false,offset>0,Language.Pick("Список файлов вверх","Scroll files up"));Button(33,"↓",1104,402,30,29,false,offset+3<count,Language.Pick("Список файлов вниз","Scroll files down"));
             T((offset+1)+"–"+Math.Min(count,offset+3)+Language.Pick(" из "," of ")+count,903,418,150,13,muted,false,true);
         }
         Line(440,440,1133,440,line);Box(tab==0?440:583,439,tab==0?100:137,3,tab==1&&clashes>0?amber:lime);
@@ -256,13 +269,13 @@ sealed class Studio:Form{
         }
         if(count==0)T(m.Error??Language.Pick("С другими включёнными модами конфликтов нет.","No file conflicts with other enabled mods."),441,485,686,16,m.Error==null?teal:amber);
     }
-    void Draw(Graphics ctx){
+    protected override void Render(Graphics ctx){
         g=ctx;g.Clear(bg);g.SmoothingMode=SmoothingMode.AntiAlias;g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
-        g.InterpolationMode=InterpolationMode.HighQualityBicubic;hit.Clear();Header();Shelf();Details();
+        g.InterpolationMode=InterpolationMode.HighQualityBicubic;Header();Shelf();Details();
         Dot(32,609,busy||failure?amber:lime);
-        T(status,46,609,925,14,failure?amber:muted);T(Language.Pick("Включено   ","Enabled   ")+lib.Items.Count(x=>x.On)+" / "+lib.Items.Count,985,609,170,14,teal,true,true);
+        AddAlert(status,46,591,925,36);T(status,46,609,925,14,failure?amber:muted);T(Language.Pick("Включено   ","Enabled   ")+lib.Items.Count(x=>x.On)+" / "+lib.Items.Count,985,609,170,14,teal,true,true);
         if(links){
-            hit.Clear();Zone(70,457,15,174,38);
+            zones.Clear();AddZone(70,457,15,174,38,Language.Pick("Закрыть список","Close list"));
             Box(453,59,356,173,Color.FromArgb(110,0,0,0),12);
             Box(457,58,348,168,line,10);Box(458,59,346,166,C(0x10232C),10);
             Button(71,"GameBanana   ↗",471,72,320,36);
@@ -271,7 +284,6 @@ sealed class Studio:Form{
             T(Language.Pick("адаптировать для GAMMA.","to be adapted for GAMMA."),474,198,319,14,amber);
         }
     }
-    protected override void OnPaint(PaintEventArgs e){e.Graphics.ScaleTransform(scale,scale);Draw(e.Graphics);}
     static string Q(string arg){return "\""+arg.TrimEnd('\\')+"\"";}
     static void Open(string file){Process.Start(new ProcessStartInfo(file){UseShellExecute=true});}
     async Task RunSDK(string cmd){
@@ -316,7 +328,7 @@ sealed class Studio:Form{
             if(id==74){
                 Language.English=!Language.English;
                 RefreshMods(m==null?null:m.Id);
-                Cue(search.Handle,0x1501,IntPtr.Zero,Language.Pick("Поиск по названию или автору","Search by name or author"));
+                LabelSearch();
                 Message(Language.Pick("Выбран русский язык.","Language set to English."));
                 Language.Save();
                 return;
@@ -373,13 +385,13 @@ sealed class Studio:Form{
         base.Dispose(disposing);
     }
     [STAThread]static int Main(string[] args){
-        SetProcessDPIAware();Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+        Canvas.SetProcessDPIAware();Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
         bool test=args.Length==2&&args[0]=="--preview";
         if(test) Language.English=Environment.GetEnvironmentVariable("GAMMA_STUDIO_PREVIEW")!="ru";
         if(args.Length>0&&!test)return 2;
         using(var app=new Studio(test)){
             if(test){using(var img=new Bitmap(W,H))using(var graphics=Graphics.FromImage(img)){
-                app.Draw(graphics);using(var stream=new FileStream(args[1],FileMode.CreateNew,FileAccess.Write))img.Save(stream,ImageFormat.Png);
+                app.Preview(graphics);using(var stream=new FileStream(args[1],FileMode.CreateNew,FileAccess.Write))img.Save(stream,ImageFormat.Png);
             }}else Application.Run(app);
         }
         return 0;

@@ -5,6 +5,7 @@ file lookup, guest function table, or dispatch allocation in the common path.
 from pathlib import Path
 import re
 from collections import Counter
+from title_code import title_imports,title_units
 
 # Import index, ordinal, number of arguments excluding the backing bytes, symbol.
 INDEX={
@@ -79,19 +80,13 @@ void DropDisplayLock(uint32_t address,uint8_t prior){gamma_pc::GammaWinDrop(g_ba
 
 def adapt(here,root,jobs,source,put,one):
     services(here,jobs,source,put,one)
-    tree=root/'source/xexrecomp_port/generated/game'
-    mapping=source(tree/'ppc_func_mapping.cpp').split('const PPCImport PPCImports[] = {',1)[1]
-    imports=re.findall(r'\{"([^"]+)",\s*(\d+)\}',mapping)
+    imports=title_imports(root,source)
     for i,(ordinal,_,name) in INDEX.items():
-        if imports[i]!=('xboxkrnl.exe',str(ordinal)):raise ValueError('Unexpected system slot '+name)
+        if imports[i]!=('xboxkrnl.exe',ordinal):raise ValueError('Unexpected system slot '+name)
     expected=Counter()
     pat=re.compile(r'ppc_import\(ctx, base, (\d+)\)')
     count=0
-    for i in range(128):
-        key='ppc'+str(i)
-        file=jobs.get(key,tree/f'ppc_recomp.{i}.cpp')
-        buf=file.read_bytes()
-        if b'ppc_import(ctx, base, ' not in buf:continue
+    for i,key,buf in title_units(jobs,root,b'ppc_import(ctx, base, '):
         unit=buf.decode('utf-8-sig')
         required=set()
         def bind(m):

@@ -75,12 +75,16 @@ partial class Launcher {
     string AwardTitle(int n){return s.lang==1?titlesRu[n]:s.lang==3?titlesPt[n]:titles[n];}
     void OpenPage(int n){
         page=n;menu=0;focus=n==0?10:12+n;hover=-1;
-        if(page!=0)focus=12+page;
         if(page==3)awardPage=0;
         RefreshLibrary();Invalidate();
     }
     void HeaderIV(){
         Box(Ink,0,0,W,68);
+        Place(margin,0,HeaderTabs);
+        Place(margin+wide,0,HeaderUser);
+        Place(W-BaseW,0,HeaderWindow);
+    }
+    void HeaderTabs(){
         g.DrawImage(mark,new Rectangle(36,15,37,37));
         int[] x={98,205,312,404,551,687};
         for(int i=0;i<5;i++){
@@ -89,14 +93,21 @@ partial class Launcher {
             Label(TabName(i),x[i],2,width,58,18,page==i?Paper:hot?Lime:Mid,false,1);
             if(page==i)Box(Lime,x[i]+15,61,width-30,3,1);
         }
+    }
+    void HeaderUser(){
         bool user=Hot(17,705,7,143,50);Dot(C(0x3c5132),731,32,19);
         var pre=g.Save();using(var crop=new GraphicsPath()){crop.AddEllipse(714,15,34,34);g.SetClip(crop);g.DrawImage(fist,new Rectangle(714,15,34,34));}g.Restore(pre);
         Label(Player()+" "+s.profile,759,1,89,61,17,user?Lime:Paper);
-        var col=Hot(3,846,8,66,50)?Lime:Mid;
+        var col=Hot(3,846,8,66,50,L("Язык: русский","Language: English","Idioma: español","Idioma: português","Langue : français"))?Lime:Mid;
         Label(Gamma.Languages[s.lang],850,0,36,64,16,col,true,1);Glyph(886,22,0,col);
-        RuleAt(925,21,925,43,Rule);
-        col=Hot(4,937,6,56,52)?Lime:Mid;RuleAt(957,36,973,36,col,2);
-        col=Hot(5,996,6,62,52)?Lime:Mid;RuleAt(1019,25,1033,39,col,2);RuleAt(1033,25,1019,39,col,2);
+        RuleAt(921,21,921,43,Rule);
+    }
+    void HeaderWindow(){
+        var col=Hot(4,930,6,42,52,L("Свернуть","Minimize","Minimizar","Minimizar","Réduire"),true)?Lime:Mid;RuleAt(943,36,959,36,col,2);
+        string full=FullScreen?L("Выйти из полноэкранного режима (F11)","Exit full screen (F11)","Salir de pantalla completa (F11)","Sair da tela cheia (F11)","Quitter le plein écran (F11)"):
+            L("На весь экран (F11)","Full screen (F11)","Pantalla completa (F11)","Tela cheia (F11)","Plein écran (F11)");
+        col=Hot(6,973,6,42,52,full,true)?Lime:Mid;Glyph(987,25,FullScreen?7:6,col);
+        col=Hot(5,1016,6,44,52,CloseName(),true)?Lime:Mid;RuleAt(1031,25,1045,39,col,2);RuleAt(1045,25,1031,39,col,2);
     }
     void FillFade(int x,int y,int w,int h,Color a,Color b,float angle){
         var box=new Rectangle(x,y,w,h);
@@ -118,7 +129,7 @@ partial class Launcher {
     void CoverText(){
         var state=g.Save();g.TranslateTransform(82,121);
         using(var skew=new Matrix(1,0,-.11f,1,11,0)){g.MultiplyTransform(skew);}
-        Label("THE INCREDIBLE",12,0,336,43,27,Paper,true);
+        left+=82;shift+=121;Label("THE INCREDIBLE",12,0,336,43,27,Paper,true);left-=82;shift-=121;
         using(var path=new GraphicsPath()){
             var style=title.IsStyleAvailable(FontStyle.Bold)?FontStyle.Bold:FontStyle.Regular;
             path.AddString("HULK",title,(int)style,123,new Point(5,13),StringFormat.GenericTypographic);
@@ -132,26 +143,33 @@ partial class Launcher {
         Label("V1.0.2",246,288,86,25,16,Paper,true);
     }
     void HeroIV(){
-        var region=new Rectangle(16,67,1048,441);
+        Scenery("hero"+slide,HeroArt);
+        Place(margin,tall/2,Cover);
+        Place(margin+wide,tall,Slides);
+    }
+    void HeroArt(){
+        var region=new Rectangle(16,67,W-32,441+tall);
         var state=g.Save();g.SetClip(region);
         Bitmap art=slide==0?hero:slide==1?skyline:workshop;
-        if(slide==0)g.DrawImage(art,region,354,5,1566,659,GraphicsUnit.Pixel);
+        if(slide==0)Cover(art,new Rectangle(354,5,1566,659),region,1048,441,.55f);
         else{
-            int h=Math.Min(art.Height,art.Width*region.Height/region.Width);
-            g.DrawImage(art,region,0,Math.Max(0,(art.Height-h)/2),art.Width,h,GraphicsUnit.Pixel);
+            int h=Math.Min(art.Height,art.Width*441/1048);
+            Cover(art,new Rectangle(0,Math.Max(0,(art.Height-h)/2),art.Width,h),region,1048,441,.6f);
         }
-        FillFade(16,66,695,448,Color.FromArgb(244,5,12,10),Color.FromArgb(0,5,12,10),0f);
-        FillFade(16,67,1050,76,Color.FromArgb(99,8,14,12),Color.Transparent,90f);
-        FillFade(16,311,1050,198,Color.Transparent,Ink,90f);
-        FillFade(16,403,1050,105,Color.Transparent,Ink,90f);
+        FillFade(16,66,695+margin,448+tall,Color.FromArgb(244,5,12,10),Color.FromArgb(0,5,12,10),0f);
+        FillFade(16,67,W-30,76,Color.FromArgb(99,8,14,12),Color.Transparent,90f);
+        FillFade(16,311+tall,W-30,198,Color.Transparent,Ink,90f);
+        FillFade(16,403+tall,W-30,105,Color.Transparent,Ink,90f);
         g.Restore(state);
+    }
+    void Cover(){
         CoverText();
         bool play=Hot(10,84,334,241,59);
         Box(play?C(0xd8ff7c):Lime,84,334,241,59,7);
         using(var b=new SolidBrush(Ink))g.FillPolygon(b,new[]{new Point(135,354),new Point(135,374),new Point(149,364)});
         string launch=active!=IntPtr.Zero?L("ВЕРНУТЬСЯ","RESUME","VOLVER","VOLTAR","REPRENDRE"):L("ИГРАТЬ","PLAY","JUGAR","JOGAR","JOUER");
         Label(launch,162,332,135,60,24,Ink,true,1);
-        bool mu=Hot(84,338,334,59,59);
+        bool mu=Hot(84,338,334,59,59,MusicName(),true);
         Box(mu?Over:Color.FromArgb(200,24,31,29),338,334,59,59,7);
         for(int i=0;i<5;i++){
             int h=s.music&&s.volume>0?new[]{8,20,28,16,10}[i]:3;
@@ -160,10 +178,12 @@ partial class Launcher {
         var c=Hot(1,83,400,310,38)?Lime:Mid;Glyph(87,410,1,c);
         var caption=String.IsNullOrEmpty(times[s.profile])?L("Новое прохождение","New game","Nueva partida","Novo jogo","Nouvelle partie"):L("Сохранение","Saved","Guardado","Progresso","Sauvegarde")+"  "+times[s.profile];
         Label(caption,118,401,290,37,16,c);
+    }
+    void Slides(){
         Label(slide==0?L("Переулок","The alley","El callejón","O beco","La ruelle"):slide==1?L("Манхэттен","Manhattan","Manhattan","Manhattan","Manhattan"):L("Бразилия","Brazil","Brasil","Brasil","Brésil"),634,392,220,45,17,Paper,false,2);
         for(int i=0;i<2;i++){
             int x=888+i*122;
-            bool hot=Hot(85+i,x-20,394,40,41);Dot(hot?Lime:C(0x213028),x,415,17);
+            bool hot=Hot(85+i,x-20,394,40,41,i==0?L("Предыдущая картинка","Previous picture","Imagen anterior","Imagem anterior","Image précédente"):L("Следующая картинка","Next picture","Imagen siguiente","Próxima imagem","Image suivante"),true);Dot(hot?Lime:C(0x213028),x,415,17);
             int k=i==0?-1:1;
             RuleAt(x-3*k,409,x+3*k,415,hot?Ink:Paper,2);RuleAt(x-3*k,421,x+3*k,415,hot?Ink:Paper,2);
         }
@@ -172,11 +192,17 @@ partial class Launcher {
     }
     void Cards(){
         var gold=C(0xf0c071);
+        int extra=wide/3;
         for(int i=0;i<3;i++){
-            int x=47+334*i,y=466,w=318;
+            int x=47+(334+extra)*i,y=466,w=318+extra;
             bool hot=Hot(90+i,x,y,w,154);
             Box(hot?Lime:Rule,x,y,w,154,10);Box(hot?C(0x222e27):C(0x19201e),x+1,y+1,w-2,152,9);
-            var state=g.Save();g.SetClip(new Rectangle(x+147,y+5,166,144));
+            Place(extra,0,()=>CardArt(i,x,y,gold));
+            CardText(i,x,y,extra,hot,gold);
+        }
+    }
+    void CardArt(int i,int x,int y,Color gold){
+            g.SetClip(new Rectangle(x+147,y+5,166,144),CombineMode.Intersect);
             if(i==0){
                 g.DrawImage(skyline,new Rectangle(x+115,y+4,203,150),715,35,1068,940,GraphicsUnit.Pixel);
                 FillFade(x+141,y,184,156,C(0x19201e),Color.FromArgb(100,14,26,24),0f);
@@ -188,14 +214,14 @@ partial class Launcher {
                 for(int j=2;j>=0;j--){Box(j==2?C(0x82be4b):j==1?C(0x398d74):C(0x28625c),-39+j*11,-25-j*11,66,67,10);}
                 Glyph(-16,-4,3,Paper);g.Restore(old);
             }
-            g.Restore(state);
+    }
+    void CardText(int i,int x,int y,int extra,bool hot,Color gold){
             if(i==1)Badge(x+17,y+15,24,gold);else Glyph(x+19,y+18,i==0?1:3,Lime);
             Label(i==0?L("Мой профиль","My profile","Mi perfil","Meu perfil","Mon profil"):TabName(i==1?3:2),x+49,y+10,214,36,18,Paper);
-            Glyph(x+277,y+17,5,hot?Lime:Mid);
+            Glyph(x+277+extra,y+17,5,hot?Lime:Mid);
             string val=i==0?Player()+" "+s.profile:i==1?(libraryReady?earned.Count+" / 50":"—"):mods.Count.ToString();
-            Label(val,x+19,y+61,173,51,32,Paper,true);
+            Label(val,x+19,y+61,173+extra,51,32,Paper,true);
             string info=i==0?Gamma.Renderers[s.renderer]+"  ·  "+s.fps+" FPS":i==1?points+" / 1000 G":L("Включено","Enabled","Activos","Ativos","Activés");
             Label(info,x+21,y+112,186,25,16,i==1?gold:Mid);
-        }
     }
 }

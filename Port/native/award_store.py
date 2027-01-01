@@ -1,4 +1,5 @@
 """Adapt Beta 4's XDBF reader, player-local storage and XMsg routes."""
+from source_edit import digest, one, part, source
 
 
 def adapt(here, objects, source, put, one):
@@ -42,88 +43,64 @@ uint32_t FinishAwardIO(uint32_t overlapped, uint32_t result);
     objects['xam/xam'] = put('pc_award_messages.cpp', api)
 
 
-def standalone(here, tmp):
+def award_dispatch(body):
+    """Cut the message routes out of the XAM overlay, for a test without the other services."""
+    return (part(body, 'namespace xam {', 'uint32_t NewEnumerator(') + '\n}\n'
+            'namespace kernel { using namespace xam;\n' +
+            part(body, 'constexpr uint32_t kMsgInviteAccepted', '// system\n\nXAM_EXPORT(0x280') + '\n}\n')
+
+
+def title_wrapper(address):
+    """Return a USA title wrapper and the error helper it calls."""
+    from test_bench import title_body, title_function, title_unit
+    unit = title_unit(26)
+    wrapper = title_body(unit, '824C63F8', local=True) + title_function(unit, address)
+    if wrapper.count('ppc_import(ctx, base, 35)') != 1:
+        raise RuntimeError(f'The USA title wrapper {address} has changed')
+    return wrapper
+
+
+def standalone(here, put):
     """Rebuild the test overlays privately, including the production VM."""
     from desktop_services import adapt as desktop_adapt
     from host_addresses import adapt as host_addresses
+    from test_bench import overlay
     from win_memory import windows_allocations
 
-    def put(name, data):
-        destination = tmp / name
-        destination.write_text(data, encoding='utf-8')
-        return destination
-
-    def source(path):
-        return path.read_text(encoding='utf-8-sig')
-
-    def one(text, old, new):
-        if text.count(old) != 1:
-            raise RuntimeError(f'Unexpected award source layout: {old!r}')
-        return text.replace(old, new)
-
-    objects = {'xam/xam': here/'out/pc_services.cpp', 'xam/achievements': here/'out/pc_achievements.cpp'}
+    objects = {'xam/xam': overlay('pc_services.cpp'), 'xam/achievements': overlay('pc_achievements.cpp')}
     desktop_adapt(here, objects, source, put, one)
     adapt(here, objects, source, put, one)
     memory = {'kernel/memory': windows_allocations(here, here/'base', source, one, put)}
     host_addresses(here, memory, source, put, one)
-    body = source(objects['xam/xam'])
-    routes = body[body.index('namespace xam {'):body.index('uint32_t NewEnumerator(')] + '\n}\n'
-    routes += 'namespace kernel { using namespace xam;\n'
-    routes += body[body.index('constexpr uint32_t kMsgInviteAccepted'):body.index('// system\n\nXAM_EXPORT(0x280')]
-    put('award_dispatch.inc', routes + '\n}\n')
+    put('award_dispatch.inc', award_dispatch(source(objects['xam/xam'])))
     return objects
 
 
 def check():
-    import hashlib
-    import json
-    from pathlib import Path
     import struct
-    import subprocess as sp
-    import tempfile
+    from test_bench import CATALOGUE, NATIVE, adapter_flags, include, private_input, scratch
 
-    here = Path(__file__).resolve().parent
-    from gamma_workspace import build_root
-    build = build_root() / 'build'
-    sdk = build/'_deps/hulk_xex_sdk-src/runtime'
-    plan = json.loads(sp.check_output(['ninja', '-C', build, '-t', 'compdb', '-x']))
-    unit = next(e for e in plan if 'HulkXexNative.dir/' in e['output']
-                and e['output'].endswith('/runtime/xam/achievements.cpp.obj'))
-    cc = unit['command'].split(' -MD -MT ')[0].split()
-    cc += ['-I', str(here), '-I', str(here/'ui'), '-I', str(here/'base'), '-I', str(sdk/'xam')]
-    data = (here.parent/'QA/Awards/catalogue.xdbf').read_bytes()
-    if hashlib.sha256(data).hexdigest() != 'd28aab618d444b6dcbc8dfe100145e710cf1b613d2b6cfd6597baf8aa3209b3a':
+    cc = adapter_flags('xam/achievements')
+    if digest(private_input(CATALOGUE)) != 'd28aab618d444b6dcbc8dfe100145e710cf1b613d2b6cfd6597baf8aa3209b3a':
         raise ValueError('Unexpected title catalogue')
-    with tempfile.TemporaryDirectory(prefix='GammaAwardTest-') as name:
-        tmp = Path(name)
-        objects = standalone(here, tmp)
+    with scratch('GammaAwardTest-') as work:
+        objects = standalone(NATIVE, work.put)
         # Exercise the actual USA wrapper and its KTHREAD error read without
         # booting the game or loading any installed profile.
-        original = (build_root()/'source/xexrecomp_port/generated/game/ppc_recomp.26.cpp').read_text(
-            encoding='utf-8-sig')
-        helper = original.index('static void local_sub_824C63F8(PPCContext& __restrict ctx, uint8_t* base) {')
-        write = original.index('PPC_FUNC(__imp__sub_824C4C50) {')
-        fragment = original[helper:original.index('\n}', helper)+2] + '\n'
-        fragment += original[original.rindex('#define PPC_SPILL', 0, write):
-                             original.index('PPC_WEAK_FUNC(sub_824C4C50,', write)]
-        if fragment.count('ppc_import(ctx, base, 35)') != 1:
-            raise RuntimeError('Unexpected XUserWriteAchievements dispatch layout')
-        (tmp/'award_wrapper.inc').write_text(fragment, encoding='utf-8')
-        (tmp/'catalogue.xdbf').write_bytes(data)
-        for src in objects.values():
-            sp.run(cc + ['-c', str(src), '-o', str(src.with_suffix('.obj'))], cwd=tmp, check=True)
-        exe = tmp/'AwardTest.exe'
-        sp.run(cc + ['-I', str(tmp), '-UNDEBUG', str(here/'hardware_awards_test.cpp'),
-                     '-fuse-ld=lld', '-o', str(exe)], cwd=tmp, check=True)
-        sp.run([str(exe), 'write'], cwd=tmp, check=True, timeout=30)
-        profile = tmp/'Игрок-1 🟢'/'achievements.bin'
+        work.put('award_wrapper.inc', title_wrapper('824C4C50'))
+        (work/'catalogue.xdbf').write_bytes(CATALOGUE.read_bytes())
+        for key, src in objects.items():
+            work.check_syntax(key, src)
+        exe = work.build('AwardTest', cc + include(work.folder), NATIVE/'hardware_awards_test.cpp')
+        work.run([exe, 'write'], timeout=30)
+        profile = work/'Игрок-1 🟢'/'achievements.bin'
         snapshot = profile.read_bytes()
         records = list(struct.iter_unpack('<IIQ', snapshot))
         assert [x[0] for x in records] == [2, 3, 4, 5]
         assert all(not x[1] and x[2] for x in records)
-        sp.run([str(exe), 'read'], cwd=tmp, check=True, timeout=30)
+        work.run([exe, 'read'], timeout=30)
         assert profile.read_bytes() == snapshot
-        assert not list(tmp.rglob('*.new-*'))
+        assert not list(work.folder.rglob('*.new-*'))
         print('PASS: independent reload, 16-byte legacy records, identical first profile, no leftover .new files')
 
 

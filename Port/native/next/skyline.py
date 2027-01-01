@@ -1,5 +1,7 @@
 """Resolve the distant city drawn on the shared, double-size D3D12 target."""
 
+from renderer_text import average_four
+
 
 def adapt(here, root, jobs, source, put, one):
     unit = source(jobs['gpu/d3d12'])
@@ -35,13 +37,9 @@ def adapt(here, root, jobs, source, put, one):
                '''#elif defined(GAMMA_SKYLINE)
     // The title resolves all four samples of every skyline texel. The host
     // stores these in a 2 x 2 square on the full-resolution scene target.
-    uint width, height;
-    img.GetDimensions(width, height);
-    int2 last = int2(width, height) - 1;
-    int2 lo = min(2 * at, last);
-    int2 hi = min(lo + 1, last);
-    float4 c = (img.Load(int3(lo, 0)) + img.Load(int3(hi.x, lo.y, 0)) +
-                img.Load(int3(lo.x, hi.y, 0)) + img.Load(int3(hi, 0))) * 0.25;
+    uint w, h;
+    img.GetDimensions(w, h);
+    ''' + average_four('float4 c') + '''
 #else
     float4 c = img.Load(int3(at, 0));''')
     anchor = '    if (!pso) return;\n    uint32_t views = AllocViews(kPsTextures);'

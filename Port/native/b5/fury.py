@@ -1,5 +1,6 @@
 from pathlib import Path
 import math,struct,hashlib,json
+from renderer_text import press_key
 
 def tables(here):
     root=here/'b5'
@@ -70,11 +71,7 @@ def adapt(here,jobs,source,put,one):
         mark='void '+cls+'Backend::'+('Present(const uint32_t front[6])' if api=='d3d11' else 'PresentDesktop(const DesktopFrameView& image)')+' {'
         s=one(s,mark,mark+'''
     if(gamma_fury::present([]{
-        HWND w=static_cast<HWND>(app::Window());
-        PostMessageW(w,WM_KEYDOWN,VK_F7,1);
-        PostMessageW(w,WM_KEYDOWN,VK_F7,(1ll<<30)|1);
-        PostMessageW(w,WM_KEYUP,VK_F7,(3ll<<30)|1);
-    }))g_capture.store(true);''')
+'''+press_key('VK_F7')+'''    }))g_capture.store(true);''')
         if api=='d3d12':
             # A single frame can be recorded by several pool threads. Discover the
             # root on the owner and copy the same playback state to each batch lane.

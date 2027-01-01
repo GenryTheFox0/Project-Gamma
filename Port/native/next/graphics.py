@@ -1,6 +1,7 @@
 """Opt-in next build only. Apply after host_commands.adapt, before put(d3d9/d3d12)."""
 from pathlib import Path
 import re
+from title_code import graphics_functions
 
 _here = Path(__file__).resolve().parent
 
@@ -32,14 +33,10 @@ extern "C" void GraphicsRequireStorage(unsigned,unsigned);''')
         key = '// 8289EC94 rlwinm r11, r11, 0, 23, 23'
         text = _insert_before(text,one,key,'if(GraphicsOwnsDevice(uint32_t(r30)))r11|=0x100u;')
     skip = {0x828869C0,0x82894FB0,0x82895498,0x82895510,0x8289EC80}
-    starts = list(re.finditer(r'PPC_(?:UNOPTIMISED_)?FUNC\(__imp__sub_([0-9A-F]{8})\) \{',text))
     edits=[]
-    for fn in starts:
-        pc=int(fn[1],16)
-        if not 0x82873000<=pc<0x828A3C00 or pc in skip:
+    for pc,start,block in graphics_functions(text):
+        if pc in skip:
             continue
-        end=text.index('#undef PPC_SPILL',fn.end())
-        block=text[fn.end():end]
         # A writer may have several independent entry branches. Guard the
         # reads in the old implementation only, below the native return.
         touches=('0x82886428' in block or re.search(
@@ -52,7 +49,7 @@ extern "C" void GraphicsRequireStorage(unsigned,unsigned);''')
             if reg==1:continue
             if f'PPC_DISP(r{reg}, {m[2]})' not in m[4]:
                 raise RuntimeError('Unexpected command cursor '+m[1])
-            edits.append((fn.end()+m.start(),reg,m[1]))
+            edits.append((start+m.start(),reg,m[1]))
     for offset,reg,pc in reversed(edits):
         guard=f'GraphicsRequireStorage(uint32_t(r{reg}),0x{pc}u);\n\t'
         text=text[:offset]+guard+text[offset:]

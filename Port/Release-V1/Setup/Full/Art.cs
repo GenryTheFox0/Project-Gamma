@@ -16,10 +16,7 @@ internal static class Art {
     static readonly List<IntPtr> allocated=new List<IntPtr>();
     public static void Load(){
         foreach(string name in new[]{"Black","SemiBold"}){
-            using(Stream s=Assembly.GetExecutingAssembly().GetManifestResourceStream(name)){
-                byte[] b=new BinaryReader(s).ReadBytes((int)s.Length);
-                var p=Marshal.AllocCoTaskMem(b.Length);allocated.Add(p);Marshal.Copy(b,0,p,b.Length);fonts.AddMemoryFont(p,b.Length);
-            }
+            allocated.Add(Canvas.AddFont(fonts,Assembly.GetExecutingAssembly().GetManifestResourceStream(name)));
         }
         foreach(var f in fonts.Families){if(f.Name.Contains("Black"))display=f;else if(f.Name.Contains("SemiBold"))body=f;}
         using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("Mark"))

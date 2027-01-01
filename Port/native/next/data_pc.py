@@ -8,6 +8,7 @@ and run from one shared object.
 import collections
 import hashlib
 import re
+from title_code import title_units
 
 
 # Entry, Windows implementation, identical compiler bodies, direct call sites,
@@ -29,7 +30,6 @@ DECLARATIONS = 'namespace gamma_pc_data {\n' + ''.join(
 
 
 def adapt(here, root, jobs, source, put, one, probe=False):
-    tree = root / 'source/xexrecomp_port/generated/game'
     bodies, calls, public = (collections.Counter() for _ in range(3))
 
     def replace(match):
@@ -42,12 +42,7 @@ def adapt(here, root, jobs, source, put, one, probe=False):
         return match['head'] + f'\n    gamma_pc_data::{name}(ctx, base);\n}}'
 
     count = 0
-    for i in range(128):
-        key = f'ppc{i}'
-        path = jobs.get(key, tree / f'ppc_recomp.{i}.cpp')
-        data = path.read_bytes()
-        if b'sub_826B' not in data:
-            continue
+    for i, key, data in title_units(jobs, root, b'sub_826B'):
         calls.update(item.decode() for item in CALL.findall(data))
         unit = data.decode('utf-8-sig').replace('\r\n', '\n')
         unit, changed = FUNCTION.subn(replace, unit)

@@ -263,20 +263,17 @@ struct Gallery {
         if(!w||GetForegroundWindow()!=w){prev=0xffff;return;}
         auto state=input::Poll(0);
         uint16_t b=state.buttons;
-        if(state.ly>17500)b|=input::kDpadUp;
-        if(state.ly<-17500)b|=input::kDpadDown;
-        if(state.lx>17500)b|=input::kDpadRight;
-        if(state.lx<-17500)b|=input::kDpadLeft;
+        b|=state.ly>17500?input::kDpadUp:state.ly<-17500?input::kDpadDown:0;
+        b|=state.lx>17500?input::kDpadRight:state.lx<-17500?input::kDpadLeft:0;
         if(first){prev=b;repeat=now+430;pad=!GammaUseKeys();return;}
         unsigned down=b&~prev;prev=b;
         if(down){repeat=now+430;pad=true;}
         else if(now>repeat && page==Page::Collection){down=b&3;repeat=now+102;}
-        if(down&(input::kStart|input::kB))key(VK_ESCAPE);
-        else if(down&input::kA)key(VK_RETURN);
-        else if(down&input::kDpadUp)key(VK_UP);
-        else if(down&input::kDpadDown)key(VK_DOWN);
-        else if(down&(input::kDpadLeft|input::kLeftShoulder))key(VK_LEFT);
-        else if(down&(input::kDpadRight|input::kRightShoulder))key(VK_RIGHT);
+        // The first match wins when several buttons arrive in one report.
+        static constexpr struct {unsigned buttons,key;} bindings[]={
+            {input::kStart|input::kB,VK_ESCAPE},{input::kA,VK_RETURN},{input::kDpadUp,VK_UP},{input::kDpadDown,VK_DOWN},
+            {input::kDpadLeft|input::kLeftShoulder,VK_LEFT},{input::kDpadRight|input::kRightShoulder,VK_RIGHT}};
+        for(const auto& binding:bindings)if(down&binding.buttons){key(binding.key);break;}
     }
     void header(Canvas& c,u64 now){
         const Text head=nameText();

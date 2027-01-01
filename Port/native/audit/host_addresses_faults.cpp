@@ -1,11 +1,7 @@
 // This process has no access to the game session. Its job limit applies
 // only to the probe itself. The executable and traces are temporary.
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
+#include "test_headers.hpp"
 #include "kernel/exports.h"
-#include <windows.h>
-#include <cassert>
-#include <cstdio>
 
 namespace logx { void Write(Level, const char*, ...) {} }
 void ppc_fpscr_changed(PPCContext&) { assert(false && "no title thread reaches execution in the failure probe"); }

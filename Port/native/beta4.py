@@ -1,4 +1,5 @@
 from pathlib import Path
+from source_edit import part
 here=Path(__file__).parent
 def memory(s,one):
     def section(a,b,body):
@@ -80,73 +81,18 @@ struct Texture {
     for (auto& [key, pack] : pack_textures_) CurrentFrame().garbage.push_back(pack.res);''')
     s=one(s,'    if (resolved == resolved_.end()) return nullptr;\n    // a block compressed fetch never reads a resolve',
             '    if (resolved == resolved_.end() || !resolved->second.res) return nullptr;\n    resolved->second.used = presents_;\n    // a block compressed fetch never reads a resolve')
-    s=one(s,'''Resolved& D3D12Backend::EnsureResolved(uint64_t key, DXGI_FORMAT format, uint32_t w, uint32_t h, uint32_t faces) {
-    constexpr size_t kSpares = 2;
-    Resolved& dst = resolved_[key];
-    if (Fits(dst, format, w, h, faces, scale_)) return dst;
-    for (auto it = spare_resolved_.find(key); it != spare_resolved_.end() && it->first == key;) {
-        auto next = std::next(it);
-        if (it->second.scale != scale_) {
-            DropSpare(it);
-        } else if (Fits(it->second, format, w, h, faces, scale_)) {
-            std::swap(dst, it->second);
-            return dst;
-        }
-        it = next;
+    resolve=part(s,'Resolved& D3D12Backend::EnsureResolved(','// guest memory at base is read again')
+    edited=resolve
+    drop='''        if (dst.has_view) free_rtv_.push_back(dst.view);
+        resolved_.erase(key);
+        dead_resolve_ = {};
+        return dead_resolve_;
     }
-    if (dst.res) {
-        if (spare_resolved_.count(key) == kSpares) DropSpare(spare_resolved_.find(key));
-        spare_resolved_.emplace(key, std::move(dst));
-        dst = {};
-    }
-    if (!free_rtv_.empty()) {
-        dst.view = free_rtv_.back();
-        free_rtv_.pop_back();
-    }
-    dst.format = format;
-    dst.width = w;
-    dst.height = h;
-    dst.faces = faces;
-    dst.scale = scale_;
-    uint32_t hw = uint32_t(std::ceil(w * scale_));
-    uint32_t hh = uint32_t(std::ceil(h * scale_));
-    D3D12_RESOURCE_DESC d = TextureDesc(format, hw, hh, faces);
-    d.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
-    D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
-    dst.state = D3D12_RESOURCE_STATE_RENDER_TARGET;
-    dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &d, dst.state, nullptr, IID_PPV_ARGS(&dst.res));
-    dev_->CreateRenderTargetView(dst.res.Get(), nullptr, Rtv(dst.view));
-    return dst;
-}
-
-void D3D12Backend::DropSpare(std::unordered_multimap<uint64_t, Resolved>::iterator it) {
-    Release(it->second.res);
-    free_rtv_.push_back(it->second.view);
-    spare_resolved_.erase(it);
-}
-
-// guest memory at base is read again
-void D3D12Backend::DropResolved(uint32_t base) {
-    std::erase_if(resolved_, [&](auto& entry) {
-        Resolved& r = entry.second;
-        if (uint32_t(entry.first) != base) return false;
-        if (r.res) {
-            Release(r.res);
-            free_rtv_.push_back(r.view);
-        }
-        return true;
-    });''',
-            '''Resolved& D3D12Backend::EnsureResolved(uint64_t key, DXGI_FORMAT format, uint32_t w, uint32_t h, uint32_t faces) {
-    constexpr size_t kSpares = 2;
-    Resolved& dst = resolved_[key];
-    dst.used = presents_;
-    if (Fits(dst, format, w, h, faces, scale_)) return dst;
-    for (auto it = spare_resolved_.find(key); it != spare_resolved_.end() && it->first == key;) {
-        auto next = std::next(it);
-        if (it->second.scale != scale_ || !it->second.res) {
-            DropSpare(it);
-        } else if (Fits(it->second, format, w, h, faces, scale_)) {
-            // Keep the found iterator alive. If the cache is full the
+'''
+    for old,new in [
+        ('    if (Fits(dst, format, w, h, faces, scale_)) return dst;','    dst.used = presents_;\n    if (Fits(dst, format, w, h, faces, scale_)) return dst;'),
+        ('        if (it->second.scale != scale_) {','        if (it->second.scale != scale_ || !it->second.res) {'),
+        ('            std::swap(dst, it->second);\n','''            // Keep the found iterator alive. If the cache is full the
             // found entry itself can be the first equivalent key.
             if (dst.res) {
                 std::swap(dst,it->second);
@@ -156,51 +102,18 @@ void D3D12Backend::DropResolved(uint32_t base) {
                 spare_resolved_.erase(it);
             }
             dst.used = presents_;
-            return dst;
-        }
-        it = next;
-    }
-    if (dst.res) {
-        if (spare_resolved_.count(key) == kSpares) DropSpare(spare_resolved_.find(key));
-        spare_resolved_.emplace(key, std::move(dst));
-        dst = {};
-    }
-    // Reclamation is restricted to the completed-frame boundary. It can
+'''),
+        ('    if (!free_rtv_.empty()) {\n','''    // Reclamation is restricted to the completed-frame boundary. It can
     // erase the entry being prepared or a source retained by the caller.
     if (!dst.has_view && free_rtv_.empty()) {
-        if (dst.has_view) free_rtv_.push_back(dst.view);
-        resolved_.erase(key);
-        dead_resolve_ = {};
-        return dead_resolve_;
-    }
-    if (!dst.has_view) {
-        dst.view = free_rtv_.back();
-        free_rtv_.pop_back();
-        dst.has_view = true;
-    }
-    dst.format = format;
-    dst.width = w;
-    dst.height = h;
-    dst.faces = faces;
-    dst.scale = scale_;
-    dst.used = presents_;
-    uint32_t hw = uint32_t(std::ceil(w * scale_));
-    uint32_t hh = uint32_t(std::ceil(h * scale_));
-    D3D12_RESOURCE_DESC d = TextureDesc(format, hw, hh, faces);
-    d.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
-    D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
-    dst.state = D3D12_RESOURCE_STATE_RENDER_TARGET;
-    if (FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &d, dst.state, nullptr, IID_PPV_ARGS(&dst.res))) || !dst.res) {
-        if (dst.has_view) free_rtv_.push_back(dst.view);
-        resolved_.erase(key);
-        dead_resolve_ = {};
-        return dead_resolve_;
-    }
-    dev_->CreateRenderTargetView(dst.res.Get(), nullptr, Rtv(dst.view));
-    return dst;
-}
-
-void D3D12Backend::RetireResolved(uint64_t max_age) {
+'''+drop+'''    if (!dst.has_view) {
+'''),
+        ('        free_rtv_.pop_back();\n','        free_rtv_.pop_back();\n        dst.has_view = true;\n'),
+        ('    dst.scale = scale_;\n','    dst.scale = scale_;\n    dst.used = presents_;\n'),
+        ('    dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &d, dst.state, nullptr, IID_PPV_ARGS(&dst.res));\n',
+         '''    if (FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &d, dst.state, nullptr, IID_PPV_ARGS(&dst.res))) || !dst.res) {
+'''+drop),
+        ('void D3D12Backend::DropSpare(','''void D3D12Backend::RetireResolved(uint64_t max_age) {
     bool removed = false;
     for (auto it = spare_resolved_.begin(); it != spare_resolved_.end();) {
         auto next = std::next(it);
@@ -225,27 +138,25 @@ void D3D12Backend::RetireResolved(uint64_t max_age) {
     }
 }
 
-void D3D12Backend::DropSpare(std::unordered_multimap<uint64_t, Resolved>::iterator it) {
-    if (it->second.res) Release(it->second.res);
+void D3D12Backend::DropSpare('''),
+        ('    Release(it->second.res);\n    free_rtv_.push_back(it->second.view);\n','''    if (it->second.res) Release(it->second.res);
     if (it->second.has_view) {
         free_rtv_.push_back(it->second.view);
         it->second.has_view = false;
     }
-    spare_resolved_.erase(it);
-}
-
-// guest memory at base is read again
-void D3D12Backend::DropResolved(uint32_t base) {
-    std::erase_if(resolved_, [&](auto& entry) {
-        Resolved& r = entry.second;
-        if (uint32_t(entry.first) != base) return false;
-        if (r.res) Release(r.res);
+''')]:
+        edited=one(edited,old,new)
+    s=one(s,resolve,edited)
+    s=one(s,'''        if (r.res) {
+            Release(r.res);
+            free_rtv_.push_back(r.view);
+        }
+        return true;''','''        if (r.res) Release(r.res);
         if (r.has_view) {
             free_rtv_.push_back(r.view);
             r.has_view = false;
         }
-        return true;
-    });''')
+        return true;''')
     s=one(s,'    swap_->ResizeBuffers(kFrames, w, h, kSwapFormat, tearing_ ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0);\n    for (int i = 0; i < kFrames; i++) {',
             '    if (FAILED(swap_->ResizeBuffers(kFrames, w, h, kSwapFormat, tearing_ ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0))) { lost_ = true; return; }\n    for (int i = 0; i < kFrames; i++) {')
     s=one(s,'    ID3D12PipelineState* pso = EnsureResolvePipeline(kSwapFormat, false, true);\n    if (!pso) return;',

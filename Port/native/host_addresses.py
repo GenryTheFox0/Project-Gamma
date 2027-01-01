@@ -1,13 +1,9 @@
 """Use real Windows private allocations at the addresses baked into the title."""
+from source_edit import replace_section
 
 
 def adapt(here, objects, source, put, one):
     memory = '#include <array>\n#include <bitset>\n#include <new>\n#include <utility>\n' + source(objects['kernel/memory'])
-
-    def replace_section(text, start, stop, new):
-        begin = text.index(start)
-        end = text.index(stop, begin)
-        return one(text, text[begin:end], new.rstrip() + '\n\n')
 
     # Keep physical aliases, write-watch accounting and the ABI system pool.
     # Windows owns each virtual allocation and translated stack.
@@ -136,10 +132,7 @@ ObjectRef FromPointer(uint32_t guest) {''')
     threads = one(threads, 'namespace kernel {', 'namespace kernel {\nvoid ForgetUnstartedThread(Thread*);')
     threads = one(threads, 'void SetupGuestBlocks(Thread& t, uint32_t stack_size) {', '''void ReleaseUnstarted(Thread& t) {
     if (t.guest) ForgetUnstartedThread(&t);
-    if (t.tls) mem::FreeSystem(t.tls);
-    if (t.kthread) mem::FreeSystem(t.kthread);
-    if (t.pcr) mem::FreeSystem(t.pcr);
-    if (t.stack_top) mem::FreeStack(t.stack_top);
+''' + ''.join(f'    if (t.{block}) mem::FreeSystem(t.{block});\n' for block in ('tls', 'kthread', 'pcr')) + '''    if (t.stack_top) mem::FreeStack(t.stack_top);
 }
 
 bool SetupGuestBlocks(Thread& t, uint32_t stack_size) {''')

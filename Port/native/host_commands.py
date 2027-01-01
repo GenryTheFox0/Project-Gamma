@@ -1,6 +1,7 @@
 """Use the PC render queue for the USA title's immediate draws and surface changes."""
 import os
 import re
+from title_code import graphics_functions
 
 
 _END_SITES = {
@@ -108,18 +109,12 @@ def _trace_primary(code, one):
 
 def _trace_stores(code, sites):
     """Optional QA build only. Instrument actual +48 stores, after native exits."""
-    starts = list(re.finditer(r'PPC_(?:UNOPTIMISED_)?FUNC\(__imp__sub_([0-9A-F]{8})\) \{',code))
     changed = []
-    for fn in starts:
-        owner = int(fn[1],16)
-        if not 0x82873000 <= owner < 0x828A3C00:
-            continue
-        end = code.index('#undef PPC_SPILL',fn.end())
-        block = code[fn.end():end]
+    for owner,start,block in graphics_functions(code):
         for line in re.finditer(r'// ([0-9A-F]{8}) stw r\d+, 48\((r\d+)\)\n([^\n]+)',block):
             if f'PPC_DISP({line[2]}, 48)' not in line[3] or 'ppc_st32(' not in line[3]:
                 raise RuntimeError(f'Unexpected device store instruction {line[1]}')
-            changed.append((fn.end()+line.start(),len(sites),line[2]))
+            changed.append((start+line.start(),len(sites),line[2]))
             sites.append((owner,int(line[1],16)))
     for offset,idx,reg in reversed(changed):
         code = code[:offset]+f'GammaRingStore({idx},uint32_t({reg}));\n\t'+code[offset:]

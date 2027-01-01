@@ -1,12 +1,9 @@
 // Targeted replay of the actual generated size selector, descriptor copy,
 // registration and update. The small memory image contains inert records.
-#include <cassert>
-#include <cstdio>
-#include <cstring>
-#include <algorithm>
-#include <atomic>
-#include <array>
-#include <cstdint>
+#include "test_headers.hpp"
+// The display policy uses these Windows macro names for its variables.
+#undef near
+#undef far
 #include "cpu/ppc_ops.h"
 #define LOGR(...) static_cast<void>(0)
 // CITY_OPTIONS

@@ -1,6 +1,8 @@
-# Project GAMMA Beta 2 · Data mod SDK
+# Project GAMMA · Data mod SDK
 
 [Русский](README.ru.md) · Python 3.10 or later. The single file `gamma_mod.py` runs with the standard library.
+
+[First mod in the editor](Guide.md) · [GAMMA Slots](Slots.md) · [Asset tool](https://github.com/GenryTheFox0/Project-Gamma/blob/main/Port/README.md#asset-tool) · [Symbol lookup](https://github.com/GenryTheFox0/Project-Gamma/blob/main/V1.md#looking-up-a-function)
 
 ## Build your first mod
 
@@ -74,4 +76,16 @@ Existing ZIP files and installed mods are preserved. To test a revision side by 
 
 Use unencrypted ZIP Store or Deflate, with forward slashes. Limits are 8,192 entries, 8 GiB uncompressed total, 2 GiB per data file, 64 MiB per UI PNG and 64 KiB for the manifest. Absolute paths, parent traversal, links, reparse points, ambiguous Windows names and case-insensitive duplicates are rejected. The SDK stages files before publishing the installed folder. Package validation cannot establish compatibility with a specific game revision.
 
-Run `python -B -m unittest -v test_gamma_mod.py` for offline tests against synthetic data in a temporary folder. Exit codes are 0 for success, 1 for validation or I/O errors, and 2 for invalid command syntax.
+Run `python -B -m unittest discover -p "test_*.py"` for offline tests against synthetic data in a temporary folder. Exit codes are 0 for success, 1 for validation or I/O errors, and 2 for invalid command syntax.
+
+## Run the editor from source
+
+Use a separate copy of the game. Install Python 3.10 or later with Tk, Pillow 11.3 and NumPy. Copy this folder beside `Gamma` as `SDK`, then run the following in the game root. Use `--ru` for Russian.
+
+```powershell
+python -B SDK/gamma_studio.py --en
+```
+
+Without a matching `addresses.bin` the function browser leaves the x64 column blank. Source projects go to `ModProjects` and exported files to `Packages`. Only explicitly installed builds enter `Mods`.
+
+The asset editor uses format readers by parthmital. Thanks to AD010 for archive research, zenit2893-cmyk for GAMMA Slots and dcmpbass for the optional name table format.

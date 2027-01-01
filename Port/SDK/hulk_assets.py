@@ -1,7 +1,7 @@
 """Extract and import assets of The Incredible Hulk (Xbox 360).
 
-The game files are only read. Imports are written to a mod folder that Project GAMMA applies while the game runs,
-so deleting the folder restores the original game.
+The game files are only read. An import writes a normal Project GAMMA mod, so disabling the mod restores the original
+game.
 
 Edit or upscale the extracted files with any tool between extract and import.
 
@@ -11,7 +11,8 @@ Usage (needs Python 3.10 or newer, Pillow and numpy, and ffmpeg for movies):
   python hulk_assets.py import   <game> <folder> <mod folder> [--ffmpeg <path>] [--video-height 1080]
   python hulk_assets.py verify   <game> [--limit 200]
 
-<game> is the folder that holds default.xex. The mod folder of an installation is Gamma\\Mods.
+<game> is the folder that holds default.xex. <mod folder> is a new folder. Its name becomes the mod ID. To test at once,
+use <installation>\\Mods\\MyMod, then run: python gamma_mod.py --root <installation> enable MyMod
 
 Format notes come from AD010 (Hulk PC 2008 research, MIT). The texture tiling matches Xenia (BSD).
 """
@@ -22,6 +23,7 @@ import fnmatch
 import hashlib
 import json
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -36,11 +38,16 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+import gamma_mod
+
 TYPES = ("textures", "models", "audio", "movies", "raw")
 FOOTER = 52  # GPU descriptor at the end of every texture record.
 FORMATS = {0x02: ("R8", 1, 1), 0x06: ("RGBA8", 1, 4), 0x12: ("BC1", 4, 8), 0x13: ("BC2", 4, 16),
            0x14: ("BC3", 4, 16), 0x1D: ("RGBA16F", 1, 8)}
 STATE = ".hulk-assets.json"
+MAX_TEXTURE = 4096  # Limits of the player's texture loader.
+MAX_TEXTURE_FILE = 32 << 20
+MAX_TEXTURES, MAX_TEXTURE_TOTAL = 2048, 512 << 20
 MOVIE_HEIGHTS = (720, 1080)  # The game decodes movies on one processor thread. 1080 runs too slowly on many PCs.
 MOVIE_BITRATE = 25_000_000  # Highest rate of imported movies in bits per second.
 VIDEO_SUFFIXES = {".mkv", ".mp4", ".mov", ".avi", ".webm", ".m4v", ".mpg", ".m2v", ".m1v"}
@@ -144,6 +151,7 @@ class Texture:
     block: int
     block_bytes: int
     mips: list[Mip]
+    code: int = 0  # Xbox 360 format number.
     faces: int = 1
 
 
@@ -210,7 +218,7 @@ def parse_texture(resident: bytes, stream: bytes | None) -> Texture:
     if depth == 5:
         bytes_per_face = padded(width, block) * padded(height, block) * size
         mips, _ = levels(width, height, 1, end - 6 * bytes_per_face, False)
-        return Texture(name, label, block, size, mips, 6)
+        return Texture(name, label, block, size, mips, code, 6)
     # The resident data ends at the descriptor, so its start follows from its length.
     for build in ((lambda o: levels(width, height, count, o, False)), (lambda o: packed(width, height, count, o))):
         _, length = build(0)
@@ -227,7 +235,7 @@ def parse_texture(resident: bytes, stream: bytes | None) -> Texture:
         if s_code != code or cursor != len(stream) - FOOTER or (s_width >> s_count, s_height >> s_count) != (width, height):
             raise AssetError("The streamed levels do not match the texture.")
         mips = high + mips
-    return Texture(name, label, block, size, mips)
+    return Texture(name, label, block, size, mips, code)
 
 
 def tile_offsets(mip: Mip, block: int, block_bytes: int) -> np.ndarray:
@@ -254,24 +262,29 @@ def swap16(data: bytes) -> bytes:
     return np.frombuffer(data, ">u2").astype("<u2").tobytes()
 
 
-def dds(label: str, width: int, height: int, levels: list[bytes], faces: int = 1) -> bytes:
-    """Levels hold little-endian PC data, all levels of one face after another."""
+def dds(label: str, width: int, height: int, levels: list[bytes], faces: int = 1,
+        extended: bool = False) -> bytes:
+    """Levels hold little-endian PC data, all levels of one face after another. The HD loader needs the extended header."""
     mips = len(levels) // faces
-    fourcc = {"BC1": b"DXT1", "BC2": b"DXT3", "BC3": b"DXT5"}.get(label, b"DX10")
-    dxgi = {"R8": 61, "RGBA8": 28, "RGBA16F": 10}.get(label)
+    fourcc = {"BC1": b"DXT1", "BC2": b"DXT3", "BC3": b"DXT5"}.get(label, b"DX10") if not extended else b"DX10"
+    dxgi = {"R8": 61, "RGBA8": 28, "RGBA16F": 10, "BC1": 71, "BC2": 74, "BC3": 77}[label]
     caps2 = 0xFE00 if faces == 6 else 0
     head = struct.pack("<4s7I44x2I4s5I5I", b"DDS ", 124, 0x000A1007, height, width, len(levels[0]), 0, mips,
                        32, 4, fourcc, 0, 0, 0, 0, 0, 0x401008 if mips > 1 or faces > 1 else 0x1000, caps2, 0, 0, 0)
-    if dxgi:
+    if fourcc == b"DX10":
         head += struct.pack("<5I", dxgi, 3, 4 if faces == 6 else 0, 1, 0)
     return head + b"".join(levels)
 
 
+def swap_red_blue(data: bytes) -> bytes:
+    """RGBA pixels as BGRA, or the other way round."""
+    return np.frombuffer(data, np.uint8).reshape(-1, 4)[:, [2, 1, 0, 3]].tobytes()
+
+
 def pc_level(label: str, data: bytes) -> bytes:
-    """The archives keep blocks in PC byte order, except ARGB pixels and half floats."""
+    """The archives keep blocks in PC byte order, except BGRA pixels and half floats."""
     if label == "RGBA8":
-        pixels = np.frombuffer(data, np.uint8).reshape(-1, 4)
-        return pixels[:, [1, 2, 3, 0]].tobytes()
+        return swap_red_blue(data)
     return swap16(data) if label == "RGBA16F" else data
 
 
@@ -285,19 +298,21 @@ def to_image(label: str, width: int, height: int, data: bytes) -> Image.Image | 
     return None
 
 
-def level_hash(resident_or_stream: bytes, mip: Mip, texture: Texture) -> int:
-    """FNV-1a over 64 sampled 16-byte groups of the tiled level, as the game leaves it in memory."""
-    size = mip.pitch * mip.rows * texture.block_bytes
-    return sample_hash(resident_or_stream[mip.offset:mip.offset + size])
+def pack_key(texture: Texture, mip: Mip, data: bytes) -> int:
+    """The name the player gives a texture: a hash of its format, its size and the untiled bytes of its first level."""
+    return player_hash(data, player_hash(struct.pack("<3I", texture.code, mip.width, mip.height)))
 
 
-def sample_hash(data: bytes) -> int:
-    value = 0xCBF29CE484222325
-    step = max(16, len(data) // 64 & ~15)
-    for at in range(0, len(data) - 15, step):
-        for word in struct.unpack_from("<2Q", data, at):
-            value = ((value ^ word) * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
-    return value
+def player_hash(data: bytes, seed: int = 0) -> int:
+    """Hash64 of the player."""
+    mask, factor = 0xFFFFFFFFFFFFFFFF, 0x9E3779B97F4A7C15
+    value = seed ^ len(data) * factor & mask
+    whole = len(data) & ~7
+    for (word,) in struct.iter_unpack("<Q", data[:whole]):
+        value = (value ^ word) * factor & mask
+        value ^= value >> 29
+    value = (value ^ int.from_bytes(data[whole:], "little")) * factor & mask
+    return value ^ value >> 32
 
 
 # Models
@@ -839,6 +854,20 @@ def extract_texture(out: Extractor, prefix: str, archives: Archives, record: Rec
     return texture.name
 
 
+def named_archives(game: Path):
+    """Yields every archive set with the folder prefix of its output names."""
+    root = data_folder(game)
+    for archives in all_archives(game):
+        yield archives, "" if archives.folder == root else archives.folder.name + "/"
+
+
+def open_texture(archives, data: bytes):
+    """Returns a texture record and the high resolution levels that the game streams for it, or None."""
+    record = archives.groups.get("TexStreams", {}).get(crc(cstring(data, 4)[0] + "_STREAM"))
+    stream = archives.read("TexStreams", record) if record else None
+    return parse_texture(data, stream), stream
+
+
 def extract(game: Path, folder: Path, kinds: list[str], pattern: str | None, ffmpeg: str) -> int:
     out = Extractor(folder)
     root = data_folder(game)
@@ -850,8 +879,7 @@ def extract(game: Path, folder: Path, kinds: list[str], pattern: str | None, ffm
         except (AssetError, ValueError, IndexError, KeyError, struct.error, UnicodeDecodeError) as error:
             out.failed.append(f"{label}: {error}")
 
-    for archives in all_archives(game):
-        prefix = "" if archives.folder == root else archives.folder.name + "/"
+    for archives, prefix in named_archives(game):
         if "textures" in kinds:
             with ThreadPoolExecutor(max(1, (os.cpu_count() or 2) // 2)) as pool:
                 jobs = []
@@ -946,42 +974,48 @@ def bc_encode(image: Image.Image, label: str) -> bytes:
     return stream.getvalue()[128:]
 
 
-def build_texture(path: Path, texture: Texture) -> bytes:
+def texture_levels(path: Path, texture: Texture) -> list[tuple[int, int, bytes]]:
+    """Every level of an edited picture down to one pixel, in the format of the original texture."""
     with Image.open(path) as source:
         image = source.convert("RGBA")
     first = texture.mips[0]
+    if texture.format not in ("BC1", "BC2", "BC3", "RGBA8"):
+        raise AssetError(f"{texture.format} textures can be extracted but not imported.")
     if image.width * first.height != image.height * first.width:
         raise AssetError(f"Keep the {first.width}:{first.height} shape of the original.")
-    if image.width % 4 or image.height % 4 or max(image.size) > 8192:
-        raise AssetError("The width and height must be multiples of 4 and at most 8192.")
-    label = texture.format if texture.format.startswith("BC") else "RGBA8"
-    width, height = image.size
+    if image.width % 4 or image.height % 4 or max(image.size) > MAX_TEXTURE:
+        raise AssetError(f"The width and height must be multiples of 4 and at most {MAX_TEXTURE}.")
     levels = []
     while True:
-        # The renderer reads uncompressed pixels in the console's order, with blue first.
-        levels.append(bc_encode(image, label) if label != "RGBA8" else np.asarray(image)[..., [2, 1, 0, 3]].tobytes())
-        if max(image.size) <= 4 or len(texture.mips) == 1:
-            break
+        # The player reads uncompressed pixels in the order of the archives.
+        body = (bc_encode(image, texture.format) if texture.format != "RGBA8"
+                else swap_red_blue(image.tobytes()))
+        levels.append((*image.size, body))
+        if max(image.size) == 1:
+            return levels
         size = (max(1, image.width // 2), max(1, image.height // 2))
         image = Image.merge("RGBA", [c.resize(size, Image.Resampling.BOX) for c in image.split()])
-    return dds(label, width, height, levels)
 
 
-def write_patch(path: Path, edits: list[tuple[int, bytes]]) -> None:
+def build_texture(path: Path, texture: Texture) -> bytes:
+    """A DDS for direct replacement. Its smallest level is one block."""
+    levels = texture_levels(path, texture)
+    count = 1 if len(texture.mips) == 1 else 1 + sum(max(width, height) > 4 for width, height, _ in levels)
+    return dds(texture.format, *levels[0][:2], [body for _, _, body in levels[:count]])
+
+
+def write_archive(original: Path, target: Path, edits: list[tuple[int, bytes]]) -> None:
+    """Copies one archive and applies the edits to the copy."""
     edits.sort()
     for (offset, data), (following, _) in zip(edits, edits[1:]):
         if offset + len(data) > following:
-            raise AssetError(f"Two imports change the same bytes of {path.stem}.")
-    at = 16 + 24 * len(edits)
-    head = [b"GPATCH1\0", struct.pack("<Q", len(edits))]
-    for offset, data in edits:
-        head.append(struct.pack("<3Q", offset, len(data), at))
-        at += len(data)
-    temporary = path.with_suffix(".tmp")
-    with temporary.open("wb") as stream:
-        stream.writelines(head)
-        stream.writelines(data for _, data in edits)
-    temporary.replace(path)
+            raise AssetError(f"Two imports change the same bytes of {original.name}.")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(original, target)
+    with target.open("r+b") as stream:
+        for offset, data in edits:
+            stream.seek(offset)
+            stream.write(data)
 
 
 def differences(old: bytes, new: bytes, base: int) -> list[tuple[int, bytes]]:
@@ -995,29 +1029,27 @@ def differences(old: bytes, new: bytes, base: int) -> list[tuple[int, bytes]]:
     return [(base + int(g[0]), new[int(g[0]):int(g[-1]) + 1]) for g in groups]
 
 
-def import_texture(archive_folder: Path, key: int, path: Path, output: Path) -> list[tuple[int, int, int, str]]:
-    """Writes one replacement and returns the table rows that lead to it."""
+def import_texture(archive_folder: Path, key: int, path: Path, output: Path) -> None:
+    """Writes one replacement for each level that can be the largest one in memory."""
     source = open_archives(archive_folder)
     data = source.read("Textures", source.groups["Textures"][key])
-    streamed = source.groups.get("TexStreams", {}).get(crc(cstring(data, 4)[0] + "_STREAM"))
-    stream = source.read("TexStreams", streamed) if streamed else None
-    texture = parse_texture(data, stream)
-    body = build_texture(path, texture)
-    target = f"{hashlib.sha256(body).hexdigest()[:16]}.dds"
+    texture, stream = open_texture(source, data)
+    levels = texture_levels(path, texture)
     output.mkdir(parents=True, exist_ok=True)
-    (output / target).write_bytes(body)
-    # The game loads small levels first, so every level that can be the largest one in memory is listed.
-    rows, seen = [], set()
-    for mip in texture.mips:
-        if (mip.offset in seen and not mip.streamed) or mip.x or mip.y or min(mip.width, mip.height) < 16:
-            continue
-        seen.add(mip.offset)
-        rows.append((level_hash(stream if mip.streamed else data, mip, texture), mip.width, mip.height, target))
-    return rows
+    # The game loads small levels of a streamed texture first. Each gets a replacement that is smaller to match.
+    for i, mip in enumerate(texture.mips if stream else texture.mips[:1]):
+        if i and (mip.x or mip.y or min(mip.width, mip.height) < 16):
+            break
+        rest = levels[i:] if levels[i][0] % 4 == 0 and levels[i][1] % 4 == 0 else levels[:1]
+        body = dds(texture.format, *rest[0][:2], [level for _, _, level in rest], extended=True)
+        if len(body) > MAX_TEXTURE_FILE:
+            raise AssetError(f"The replacement needs {len(body) >> 20} MB. The player accepts {MAX_TEXTURE_FILE >> 20} MB.")
+        (output / f"{pack_key(texture, mip, read_level(texture, i, data, stream)):016x}.dds").write_bytes(body)
 
 
 def import_assets(game: Path, folder: Path, mod: Path, ffmpeg: str, video_height: int) -> int:
     """Publish a complete new mod folder. Never clean up files owned by another mod."""
+    gamma_mod.mod_id(mod.name)
     if mod.exists() or mod.is_symlink():
         raise AssetError(f"{mod} already exists. Choose a new folder. Existing files were left alone.")
     if mod.resolve().is_relative_to(folder.resolve()) or mod.resolve().is_relative_to(game.resolve()):
@@ -1049,6 +1081,9 @@ def import_assets(game: Path, folder: Path, mod: Path, ffmpeg: str, video_height
             return 0
         if mod.exists() or mod.is_symlink():
             raise AssetError("The destination appeared during import. Pick a fresh folder.")
+        (stage / "mod.json").write_text(json.dumps({"schema": 1, "id": mod.name, "name": mod.name, "version": "1.0.0"},
+                                                   indent=2) + "\n", encoding="utf-8")
+        gamma_mod.check(stage)
         stage.rename(mod)
     print(f"Imported {count} changed files into {mod}. The game files were not modified.")
     return 0
@@ -1060,8 +1095,13 @@ def stage_import(game: Path, folder: Path, mod: Path, ffmpeg: str, video_height:
     root = data_folder(game)
     edits: dict[tuple[str, str], list[tuple[int, bytes]]] = {}
     banks: dict[tuple[str, str, int], list[tuple[int, Path]]] = {}
-    failed, textures, count = [], [], 0
-    mod.mkdir(parents=True, exist_ok=True)
+    failed, count = [], 0
+    target_root = mod / "game" / "data" / "xenon"
+    target_root.mkdir(parents=True)
+
+    def inside(parent: str) -> Path:
+        """Language archives and movies sit in subfolders of the data folder."""
+        return target_root if parent == root.name else target_root / parent
 
     changed = [(name, entry) for name, entry in manifest.items() if entry["type"] != "movie" and (folder / name).is_file()
                and hashlib.sha256((folder / name).read_bytes()).hexdigest() != entry["sha256"]]
@@ -1072,7 +1112,7 @@ def stage_import(game: Path, folder: Path, mod: Path, ffmpeg: str, video_height:
         try:
             kind = entry["type"]
             if kind == "texture":
-                jobs[name] = pool.submit(import_texture, archives[entry["folder"]].folder, entry["key"], path, mod / "textures")
+                jobs[name] = pool.submit(import_texture, archives[entry["folder"]].folder, entry["key"], path, mod / "game" / "GammaHD")
                 continue
             elif kind == "model":
                 source = archives[entry["folder"]]
@@ -1094,7 +1134,7 @@ def stage_import(game: Path, folder: Path, mod: Path, ffmpeg: str, video_height:
             failed.append(f"{name}: {error}")
     for name, job in jobs.items():
         try:
-            textures += job.result()
+            job.result()
             count += 1
         except (AssetError, KeyError, ValueError, IndexError, OSError) as error:
             failed.append(f"{name}: {error}")
@@ -1121,25 +1161,23 @@ def stage_import(game: Path, folder: Path, mod: Path, ffmpeg: str, video_height:
             except AssetError as error:
                 failed.append(f"{path.name}: {error}")
                 count -= 1
+    replacements = list((mod / "game" / "GammaHD").glob("*.dds"))
+    if len(replacements) > MAX_TEXTURES or sum(p.stat().st_size for p in replacements) > MAX_TEXTURE_TOTAL:
+        failed.append(f"textures: one mod can hold {MAX_TEXTURES} files and {MAX_TEXTURE_TOTAL >> 20} MB. Split the import.")
     for (parent, file), changes in edits.items():
-        if changes:
-            write_patch(mod / f"{parent.upper()}_{file.upper()}.gpatch", changes)
+        if changes and not failed:
+            write_archive(archives[parent].folder / file, inside(parent) / file, changes)
     for name, entry in manifest.items():
         if entry["type"] != "movie":
             continue
         try:
             if video := edited_movie(folder, name, entry["sha256"]):
-                target = mod / f"{entry['folder']}_{entry['file']}".upper()
+                target = inside(entry["folder"]) / entry["file"]
+                target.parent.mkdir(parents=True, exist_ok=True)
                 import_movie(root / entry["folder"] / entry["file"], video, target, ffmpeg, video_height)
                 count += 1
         except (AssetError, OSError) as error:
             failed.append(f"{name}: {error}")
-    if textures:
-        table = sorted(set(textures))
-        with (mod / "textures.bin").open("wb") as stream:
-            stream.write(b"GTEXMOD1" + struct.pack("<Q", len(table)))
-            for value, width, height, name in table:
-                stream.write(struct.pack("<Q2I24s", value, width, height, name.encode("ascii")))
     return count, failed
 
 
@@ -1147,9 +1185,7 @@ def stage_import(game: Path, folder: Path, mod: Path, ffmpeg: str, video_height:
 
 
 def list_assets(game: Path, kinds: list[str], pattern: str | None) -> int:
-    root = data_folder(game)
-    for archives in all_archives(game):
-        prefix = "" if archives.folder == root else archives.folder.name + "/"
+    for archives, prefix in named_archives(game):
         if "textures" in kinds:
             for name, _, data, streamed in texture_records(archives):
                 if wanted(name, pattern):
@@ -1166,7 +1202,7 @@ def list_assets(game: Path, kinds: list[str], pattern: str | None) -> int:
                 if wanted(name, pattern):
                     print(f"{prefix}audio/{name}  {len(samples)} sounds  {samples[0].codec}")
     if "movies" in kinds:
-        for path in sorted(root.glob("*movies/*.USM")):
+        for path in sorted(data_folder(game).glob("*movies/*.USM")):
             if wanted(path.stem, pattern):
                 print(f"{path.parent.name}/{path.name}  {path.stat().st_size} bytes")
     return 0
@@ -1183,9 +1219,7 @@ def verify(game: Path, limit: int) -> int:
     for record in sample(list(archives.groups["Textures"].values())):
         data = archives.read("Textures", record)
         try:
-            streamed = archives.groups["TexStreams"].get(crc(cstring(data, 4)[0] + "_STREAM"))
-            stream = archives.read("TexStreams", streamed) if streamed else None
-            texture = parse_texture(data, stream)
+            texture, stream = open_texture(archives, data)
             for i, mip in enumerate(texture.mips):
                 offsets = tile_offsets(mip, texture.block, texture.block_bytes)
                 size = mip.pitch * mip.rows * texture.block_bytes

@@ -1,19 +1,15 @@
 """Emit x64 dispatch sites, preserving only externally visible address tags."""
-from pathlib import Path
 import re
+from gamma_edition import PROFILE
+from title_code import title_units
 CALL=re.compile(r'ppc_call\(ctx, base, (uint32_t\(ctr\)|t), 0x82110000u, 3401238\)')
 def adapt(here,root,jobs,source,put,one):
     # All generated indirect call sites consume the same verified USA range.
     # Inline this small resolver at the sites; an unqualified native address
     # supplied by arbitrary game data can never be called.
-    tree=root/'source/xexrecomp_port/generated/game'
     implementation=source(here/'next/native_entries.hpp').split('#pragma once\n',1)[1]
     units=total=0
-    for i in range(128):
-        key='ppc'+str(i)
-        path=jobs.get(key,tree/f'ppc_recomp.{i}.cpp')
-        buf=path.read_bytes()
-        if b'ppc_call(' not in buf:continue
+    for i,key,buf in title_units(jobs,root,b'ppc_call('):
         unit=buf.decode('utf-8-sig')
         unit,n=CALL.subn(r'gamma_entry::call(ctx,base,\1)',unit)
         if 'ppc_call(' in unit or 'ctx.table[' in unit:raise ValueError('Unknown indirect branch '+key)
@@ -54,7 +50,7 @@ namespace {''')
     gamma_entry::install(0x8287C800u,folded_8287C800);
     gamma_entry::install(0x8287CDF0u,folded_8287CDF0);
     const auto linked=gamma_entry::linkEdges(gamma_data::NativeTarget);
-    if(linked!=32657){
+    if(linked!='''+str(PROFILE['jumps'])+'''){
         LOGE("PC invalid jump targets");std::abort();
     }
     gamma_data::ReleaseJumpInput();
