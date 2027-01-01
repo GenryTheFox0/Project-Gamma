@@ -161,10 +161,8 @@ bool Message(uint32_t msg,uintptr_t wp,intptr_t lp){
         case 'R': if(first){model.image={};ApplyLook(0);}break;
         case VK_OEM_PLUS:case VK_ADD:Zoom(.1f);break;
         case VK_OEM_MINUS:case VK_SUBTRACT:Zoom(-.1f);break;
-        case VK_LEFT:pan(p.panX,-.05f);break;
-        case VK_RIGHT:pan(p.panX,.05f);break;
-        case VK_UP:pan(p.panY,-.05f);break;
-        case VK_DOWN:pan(p.panY,.05f);break;
+        case VK_LEFT:case VK_RIGHT:pan(p.panX,wp==VK_LEFT?-.05f:.05f);break;
+        case VK_UP:case VK_DOWN:pan(p.panY,wp==VK_UP?-.05f:.05f);break;
         case 'Q':case 'E':grade(p.ev,wp=='Q'?-.1f:.1f,-2.f,2.f);break;
         case 'A':case 'D':grade(p.contrast,wp=='A'?-.05f:.05f,.5f,1.5f);break;
         case 'Z':case 'X':grade(p.saturation,wp=='Z'?-.05f:.05f,0.f,2.f);break;

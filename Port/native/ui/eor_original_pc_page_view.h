@@ -52,13 +52,7 @@ bool VerifyOriginalPcPageTextAbi(Read& read) {
     {0x826C0480u,56,0x1caf5ac58d78cbb7ull}, // original tagged UTF-16 string reader
     {0x8271D340u,208,0x1aa6dad8d2272d14ull}, // original text setter
   }};
-  std::array<uint8_t,244> bytes{};
-  if(!gamma_data::VerifiedDesktopData())for(const auto& pin:pins) {
-    if(!read(pin.address,bytes.data(),pin.length))return false;
-    uint64_t h=0xcbf29ce484222325ull;
-    for(size_t i=0;i<pin.length;++i)h=(h^bytes[i])*0x100000001b3ull;
-    if(h!=pin.fnv)return false;
-  }
+  if(!gamma_data::VerifiedDesktopData() && !MatchCodePins(read,pins))return false;
   for(auto table:{kOriginalPcTextVtable,kOriginalPcTextIntVtable,kOriginalPcTextVariableIntVtable})
     if(WidgetWord(table,184,read)!=0x825B87E8u ||
        WidgetWord(table,188,read)!=0x825B8820u ||
@@ -204,6 +198,10 @@ class OriginalPcNativePageView {
     if(owner_!=owner || WidgetWord(owner_,124,read)!=resource_ ||
        !OriginalPcOwnerStillOwned(root_,read))return false;
     bool ok=true;
+    const auto restore_hidden=[&](const auto& owned,const OriginalPcTextSlot& slot,bool painted) {
+      const bool visibility=WriteStillOwnedPcWidget(owned,[&]{return hide(slot.id.object,slot.hidden);});
+      if(!RestoreSlotComplete(owned(),painted && visibility))ok=false;
+    };
     // Restore only still-owned widgets. A partially replaced page must not
     // authorize writes to the new objects.
     for(size_t i=0;i<kNativePcPageRows;++i) {
@@ -213,18 +211,14 @@ class OriginalPcNativePageView {
       if(label_owned()) {
         const bool painted=WriteStillOwnedPcWidget(label_owned,[&]{
           return PaintOriginalPcTextIfChanged(l.id.object,l.text,read,paint);});
-        const bool visibility=WriteStillOwnedPcWidget(label_owned,[&]{
-          return hide(l.id.object,l.hidden);});
-        if(!RestoreSlotComplete(label_owned(),painted && visibility))ok=false;
+        restore_hidden(label_owned,l,painted);
       }
       if(value_owned()) {
         const bool painted=!value_modified_[i] ||
             WriteStillOwnedPcWidget(value_owned,[&]{
               return PaintOriginalPcTextIfChanged(v.id.object,v.text,read,paint);});
         if(painted)value_modified_[i]=false;
-        const bool restored=WriteStillOwnedPcWidget(value_owned,[&]{
-          return hide(v.id.object,v.hidden);});
-        if(!RestoreSlotComplete(value_owned(),painted && restored))ok=false;
+        restore_hidden(value_owned,v,painted);
       }
     }
     if(ok)Discard();

@@ -101,6 +101,11 @@ static V read4(const uint8_t* src) {
     return v;
 }
 
+static HRESULT setSampler(IDirect3DDevice9* dev,DWORD slot,
+                          std::initializer_list<std::pair<D3DSAMPLERSTATETYPE,DWORD>> states) {
+    for(const auto& [state,value]:states)PC9_REQUIRE(dev->SetSamplerState(slot,state,value));
+    return S_OK;
+}
 HRESULT Material::uploadBank(const uint8_t* be) {
     if(!bank_)
         PC9_REQUIRE(dev_->CreateTexture(256,1,1,0,D3DFMT_A32B32G32R32F,D3DPOOL_MANAGED,&bank_,nullptr));
@@ -114,11 +119,8 @@ HRESULT Material::uploadBank(const uint8_t* be) {
     PC9_REQUIRE(bank_->UnlockRect(0));
     constexpr DWORD slot=D3DVERTEXTEXTURESAMPLER0;
     PC9_REQUIRE(dev_->SetTexture(slot,bank_.Get()));
-    PC9_REQUIRE(dev_->SetSamplerState(slot,D3DSAMP_MINFILTER,D3DTEXF_POINT));
-    PC9_REQUIRE(dev_->SetSamplerState(slot,D3DSAMP_MAGFILTER,D3DTEXF_POINT));
-    PC9_REQUIRE(dev_->SetSamplerState(slot,D3DSAMP_MIPFILTER,D3DTEXF_NONE));
-    PC9_REQUIRE(dev_->SetSamplerState(slot,D3DSAMP_ADDRESSU,D3DTADDRESS_CLAMP));
-    PC9_REQUIRE(dev_->SetSamplerState(slot,D3DSAMP_ADDRESSV,D3DTADDRESS_CLAMP));
+    PC9_REQUIRE(setSampler(dev_.Get(),slot,{{D3DSAMP_MINFILTER,D3DTEXF_POINT},{D3DSAMP_MAGFILTER,D3DTEXF_POINT},
+        {D3DSAMP_MIPFILTER,D3DTEXF_NONE},{D3DSAMP_ADDRESSU,D3DTADDRESS_CLAMP},{D3DSAMP_ADDRESSV,D3DTADDRESS_CLAMP}}));
     return S_OK;
 }
 
@@ -156,13 +158,9 @@ HRESULT Material::draw(const gpu::State& state,const gpu::DrawArgs& a,const gpu:
         const float h=((d.resolved_ps>>i)&1)?d.resolve_shift:0;
         pc[at++]={float(t.width),float(t.height),h,float((d.point_ps>>i)&1)};
         PC9_REQUIRE(dev_->SetTexture(i,t.view));
-        PC9_REQUIRE(dev_->SetSamplerState(i,D3DSAMP_MINFILTER,t.min));
-        PC9_REQUIRE(dev_->SetSamplerState(i,D3DSAMP_MAGFILTER,t.mag));
-        PC9_REQUIRE(dev_->SetSamplerState(i,D3DSAMP_MIPFILTER,t.mip));
-        PC9_REQUIRE(dev_->SetSamplerState(i,D3DSAMP_ADDRESSU,t.u));
-        PC9_REQUIRE(dev_->SetSamplerState(i,D3DSAMP_ADDRESSV,t.v));
-        PC9_REQUIRE(dev_->SetSamplerState(i,D3DSAMP_ADDRESSW,t.w));
-        PC9_REQUIRE(dev_->SetSamplerState(i,D3DSAMP_SRGBTEXTURE,FALSE));
+        PC9_REQUIRE(setSampler(dev_.Get(),i,{{D3DSAMP_MINFILTER,t.min},{D3DSAMP_MAGFILTER,t.mag},
+            {D3DSAMP_MIPFILTER,t.mip},{D3DSAMP_ADDRESSU,t.u},{D3DSAMP_ADDRESSV,t.v},{D3DSAMP_ADDRESSW,t.w},
+            {D3DSAMP_SRGBTEXTURE,FALSE}}));
     }
     for (const auto& t:textures) {
         for (unsigned j=0;j<4;++j) pc[at][j]=float((t.gammaMask>>j)&1);

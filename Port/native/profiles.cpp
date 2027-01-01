@@ -31,8 +31,9 @@ fs::path home(){
     if(!requiresDir(root))throw std::runtime_error("Profiles folder unavailable");
     return root;
 }
+void requireProfile(int n){if(n<1||n>count)throw std::invalid_argument("save profile");}
 fs::path recovery(int n){
-    if(n<1||n>count)throw std::invalid_argument("save profile");
+    requireProfile(n);
     return home()/(L"History-"+std::to_wstring(n));
 }
 fs::path scratch(const fs::path& folder){
@@ -77,7 +78,7 @@ std::optional<Bytes> previous(int from){
 }
 }
 fs::path saves(int n){
-    if(n<1||n>count)throw std::invalid_argument("save profile");
+    requireProfile(n);
     if(n==1)return gamma_paths::installed()?location()/L"Saves":location()/L"UserData/SavedGames";
     return home()/(L"Player-"+std::to_wstring(n));
 }

@@ -6,6 +6,7 @@
 #endif
 #include "xam/xam.h"
 #include "title_descriptor.hpp"
+#include "com_apartment.h"
 #include <windows.h>
 #include <wincodec.h>
 #include <wrl/client.h>
@@ -55,18 +56,13 @@ std::vector<uint8_t> LocalPicture(uint32_t side) {
     return {png, png + bytes};
 }
 
-struct TileApartment {
-    HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    ~TileApartment() { if (SUCCEEDED(hr)) CoUninitialize(); }
-};
-
 // Decode off the guest heap. Neither WIC nor a failed decode can leave a
 // partial texture behind. Windows stores BGRA in ascending byte addresses.
 bool DecodeTile(std::vector<uint8_t>& png, uint32_t side, std::vector<uint32_t>& pixels) {
     static constexpr uint8_t signature[] = {137, 80, 78, 71, 13, 10, 26, 10};
     if (png.size() < 24 || png.size() > (4u << 20) ||
         std::memcmp(png.data(), signature, sizeof(signature))) return false;
-    TileApartment apartment;
+    gamma_native::Apartment apartment;
     if (FAILED(apartment.hr) && apartment.hr != RPC_E_CHANGED_MODE) return false;
     ComPtr<IWICImagingFactory> factory;
     ComPtr<IWICStream> stream;

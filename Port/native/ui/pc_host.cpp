@@ -140,31 +140,20 @@ void Pad(int port,input::Pad& p) {
     uint16_t b=0;
     using namespace input;
     auto hit=[&](int i){return down(gamma_keys::get(i));};
-    if(down(VK_ESCAPE)) b|=kStart;
-    if(down(VK_TAB)) b|=kBack;
-    if(down(VK_RETURN)) b|=kA;
-    if(down(VK_BACK)) b|=kB;
-    if(down(VK_UP)) b|=kDpadUp;
-    if(down(VK_DOWN)) b|=kDpadDown;
-    if(down(VK_LEFT)) b|=kDpadLeft;
-    if(down(VK_RIGHT)) b|=kDpadRight;
+    struct Binding {int key;uint16_t button;};
+    auto press=[&](auto&& pressed,std::initializer_list<Binding> bindings){
+        for(const auto& binding:bindings)if(pressed(binding.key))b|=binding.button;
+    };
+    press(down,{{VK_ESCAPE,kStart},{VK_TAB,kBack},{VK_RETURN,kA},{VK_BACK,kB},{VK_UP,kDpadUp},{VK_DOWN,kDpadDown},
+                {VK_LEFT,kDpadLeft},{VK_RIGHT,kDpadRight}});
     if(down('K')||down(VK_MBUTTON)) b|=kRightThumb;
     if(gamma_mouse::active()){
-        if(down(VK_SPACE))b|=kA;
-        if(down('1'))b|=kLeftShoulder;
-        if(down('3'))b|=kRightShoulder;
+        press(down,{{VK_SPACE,kA},{'1',kLeftShoulder},{'3',kRightShoulder}});
         p.buttons|=b;
         if(b)use_keys=true;
         return;
     }
-    if(hit(4))b|=kA;
-    if(hit(5))b|=kX;
-    if(hit(6))b|=kB;
-    if(hit(7))b|=kY;
-    if(hit(8))b|=kB;
-    if(hit(11))b|=kLeftShoulder;
-    if(hit(12))b|=kRightShoulder;
-    if(hit(13))b|=kLeftThumb;
+    press(hit,{{4,kA},{5,kX},{6,kB},{7,kY},{8,kB},{11,kLeftShoulder},{12,kRightShoulder},{13,kLeftThumb}});
     p.buttons|=b;
     bool lt=hit(9),rt=hit(10);
     if(lt) p.left_trigger=255;

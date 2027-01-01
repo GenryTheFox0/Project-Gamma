@@ -55,14 +55,18 @@ inline void mapEdges(Rect& sc,unsigned w,unsigned h) noexcept {
     const auto inset=long(std::lround((float(w)-float(h)*standard)*.5f));
     if(inset>0){sc.left=inset;sc.right=long(w)-inset;}
 }
+// Scale the left and right edges by k and move them by left.
+template<class Rect>
+inline void squeeze(Rect& sc,float left,float k) noexcept {
+    sc.left=long(std::floor(left+sc.left*k));
+    sc.right=long(std::ceil(left+sc.right*k));
+}
 template<class Rect>
 inline void radarClear(Rect& sc,unsigned width,float scale) noexcept {
     const float a=sceneAspect.load(std::memory_order_relaxed);
     if(a<=standard||width!=1280)return;
     const float k=standard/a;
-    const float left=std::ceil(width*scale)*(1.f-k)*.5f;
-    sc.left=long(std::floor(left+sc.left*k));
-    sc.right=long(std::ceil(left+sc.right*k));
+    squeeze(sc,std::ceil(width*scale)*(1.f-k)*.5f,k);
 }
 template<class State,class Rect>
 inline void center(const State& s,unsigned width,float& left,float& extent,Rect& sc,bool equivalent=false) noexcept {
@@ -72,8 +76,7 @@ inline void center(const State& s,unsigned width,float& left,float& extent,Rect&
     const float newWidth=extent*scale;
     left+=(extent-newWidth)*.5f;
     extent=newWidth;
-    sc.left=long(std::floor(left+sc.left*scale));
-    sc.right=long(std::ceil(left+sc.right*scale));
+    squeeze(sc,left,scale);
 }
 }
 

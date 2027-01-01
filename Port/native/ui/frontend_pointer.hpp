@@ -1,20 +1,14 @@
 #pragma once
-#include "next/community_view.hpp"
-#include <algorithm>
-#include <atomic>
+#include "pointer_input.hpp"
 #include <cstdint>
 #include <cstdlib>
-#include <windows.h>
-#include <windowsx.h>
 
 namespace gamma_front_pointer {
 // Coordinates in the game's 1280x720 title canvas. Use the actual client
 // size, including pillar/letter boxing, and leave the footer outside.
 inline int pick(int cx,int cy,int w,int h,bool wide=true){
     if(w<=0 || h<=0)return -1;
-    const double asp=gamma_view::ratio(wide,w,h);
-    const double vw=std::min(double(w),h*asp),vh=vw/asp;
-    const double x=(cx-(w-vw)*.5)*(1280./vw),y=(cy-(h-vh)*.5)*(720./vh);
+    const auto [x,y]=gamma_pointer::canvas(cx,cy,w,h,wide);
     if(x>=92 && x<490 && y>=518 && y<633)return y<557?0:y<595?1:2;
     if(x>=535 && x<966 && y>=537 && y<614)return y<576?3:4;
     return -1;
@@ -22,31 +16,18 @@ inline int pick(int cx,int cy,int w,int h,bool wide=true){
 
 enum class Kind { Hover, Click, Wheel, Back, Cancel };
 struct Event {unsigned id=0;Kind kind=Kind::Hover;int value=-1;};
-inline std::atomic<unsigned> generation{0},producer{0},consumer{0};
-inline Event events[16]{};
+inline std::atomic<unsigned> generation{0};
+inline gamma_pointer::Queue<Event> events;
 inline bool active(){return generation.load(std::memory_order_acquire)&1u;}
 // Called only by the game thread. Stale input cannot cross a state change.
 inline void enable(bool yes){
     if(yes==active())return;
     generation.fetch_add(1,std::memory_order_acq_rel);
-    if(!yes)consumer.store(producer.load(std::memory_order_acquire),std::memory_order_release);
+    if(!yes)events.clear();
 }
-inline void push(unsigned id,Kind kind,int value){
-    const unsigned p=producer.load(std::memory_order_relaxed);
-    if(p-consumer.load(std::memory_order_acquire)>=16)return;
-    events[p&15]={id,kind,value};
-    producer.store(p+1,std::memory_order_release);
-}
+inline void push(unsigned id,Kind kind,int value){events.push({id,kind,value});}
 inline bool take(Event& result){
-    auto c=consumer.load(std::memory_order_relaxed);
-    while(c!=producer.load(std::memory_order_acquire)){
-        auto item=events[(c++)&15];
-        consumer.store(c,std::memory_order_release);
-        if((item.id&1) && item.id==generation.load(std::memory_order_acquire)){
-            result=item;return true;
-        }
-    }
-    return false;
+    return events.take(result,[](const Event& e){return (e.id&1) && e.id==generation.load(std::memory_order_acquire);});
 }
 // Window thread only. No UI tree access and no game method calls here.
 inline bool post(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp,bool wide=true){
@@ -67,16 +48,14 @@ inline bool post(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp,bool wide=true){
         return true;
     }
     if(msg==WM_MOUSEMOVE || msg==WM_LBUTTONDOWN){
-        RECT area{};
-        if(GetClientRect(hwnd,&area)){
-            const int row=pick(GET_X_LPARAM(lp),GET_Y_LPARAM(lp),area.right,area.bottom,wide);
+        gamma_pointer::row(hwnd,lp,wide,pick,[&](int row){
             if(msg==WM_LBUTTONDOWN){
                 if(row>=0)push(id,Kind::Click,row);
             }else if(last!=row){
                 push(id,Kind::Hover,row);
             }
             last=row;
-        }
+        });
     }
     return true;
 }
