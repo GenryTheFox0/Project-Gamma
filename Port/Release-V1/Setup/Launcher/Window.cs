@@ -90,7 +90,7 @@ partial class Launcher {
             dragging=true;focus=hit;Capture=true;SetCap(x);Invalidate();return;
         }
         if(hit<0&&menu==0&&y<62){
-            Gamma.ReleaseCapture();Gamma.SendMessage(Handle,0xA1,new IntPtr(2),IntPtr.Zero);return;
+            Canvas.ReleaseCapture();Canvas.SendMessage(Handle,0xA1,new IntPtr(2),IntPtr.Zero);return;
         }
         if(hit>=0)focus=hit;
         InvokeItem(hit);

@@ -8,6 +8,6 @@ target = here/"Gamma Studio.exe"
 subprocess.run([compiler,"/nologo","/optimize+","/target:winexe","/platform:x64","/codepage:65001",
     "/r:System.Drawing.dll","/r:System.Windows.Forms.dll","/r:System.Web.Extensions.dll","/r:System.Core.dll",
     "/win32icon:"+str(assets/"Gamma.ico"),"/resource:"+str(assets/"GS06Exo2BlackItalic.ttf")+",Display",
-    "/out:"+str(target),"Library.cs","Studio.cs"],cwd=here,env=dict(os.environ,TEMP=str(here),TMP=str(here)),check=True)
+    "/out:"+str(target),"Canvas.cs","Library.cs","Studio.cs"],cwd=here,env=dict(os.environ,TEMP=str(here),TMP=str(here)),check=True)
 print(target, target.stat().st_size)
 

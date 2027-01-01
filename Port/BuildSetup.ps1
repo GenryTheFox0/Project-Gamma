@@ -17,6 +17,7 @@ if(!$Output){$Output=Join-Path $PSScriptRoot 'Candidate-Europe\Project-GAMMA-Set
 $candidate=Join-Path $PSScriptRoot 'Candidate-Europe'
 $work=Join-Path $candidate 'setup'
 $sources=Join-Path $PSScriptRoot 'Release-V1\Setup\Full'
+$canvas=Join-Path $PSScriptRoot 'Studio\Canvas.cs'
 $player=Join-Path $candidate 'GammaBeta4.exe'
 $table=Join-Path $candidate 'addresses.bin'
 foreach($file in $player,$table){if(!(Test-Path -LiteralPath $file)){throw "Missing $file. Build the Europe player first."}}
@@ -76,6 +77,7 @@ try{
     foreach($source in 'Settings','Launcher','Window','Verify','Pages','Library','Soundtrack','HD'){
         $arguments+=Join-Path $PSScriptRoot "Release-V1\Setup\Launcher\$source.cs"
     }
+    $arguments+=$canvas
     & $compiler @arguments
     if($LASTEXITCODE){throw 'The launcher did not compile.'}
     $files=@{$name=$launcher}
@@ -111,6 +113,7 @@ $arguments+="/resource:$europe,Player-Europe.zip"
 $arguments+="/resource:$PSScriptRoot\native\out\PrepareAssets-Europe.exe,PrepareAssets-Europe.exe"
 foreach($name in 'Disc.manifest','Disc-Europe.manifest'){$arguments+="/resource:$(Join-Path $sources $name),$name"}
 foreach($name in 'Art','Setup','Disc','Options','PatchRU'){$arguments+=Join-Path $sources "$name.cs"}
+$arguments+=$canvas
 & $compiler @arguments
 if($LASTEXITCODE){throw 'The setup did not compile.'}
 Get-FileHash -LiteralPath $Output -Algorithm SHA256

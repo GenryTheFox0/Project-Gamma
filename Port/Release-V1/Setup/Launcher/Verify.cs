@@ -88,7 +88,7 @@ partial class Launcher {
     [STAThread] public static int Main(string[] args){
         bool testing=args.Length==2&&args[0]=="--preview";
         try{
-            Gamma.SetProcessDPIAware();Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+            Canvas.SetProcessDPIAware();Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
             using(var f=new Launcher(testing)){
                 if(testing){
                     IntPtr window=f.Handle;

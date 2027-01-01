@@ -18,9 +18,6 @@ using System.Windows.Forms;
 [assembly:AssemblyVersion("0.4.8.0")]
 
 sealed class Studio:Form{
-    [DllImport("user32.dll")]static extern bool SetProcessDPIAware();
-    [DllImport("user32.dll")]static extern bool ReleaseCapture();
-    [DllImport("user32.dll")]static extern IntPtr SendMessage(IntPtr h,int id,IntPtr wp,IntPtr lp);
     [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="SendMessageW")]static extern IntPtr Cue(IntPtr h,int id,IntPtr wp,string lp);
     const int W=1180,H=634;
     readonly Color bg=C(0x0B1319),card=C(0x122029),lift=C(0x1B3039),line=C(0x28404A),
@@ -64,7 +61,7 @@ sealed class Studio:Form{
             if(e.Button!=MouseButtons.Left)return;
             int id=At(e.Location);
             if(links&&id<0){links=false;Invalidate();return;}
-            if(id<0&&e.Y<68*scale){ReleaseCapture();SendMessage(Handle,161,(IntPtr)2,IntPtr.Zero);}
+            if(id<0&&e.Y<68*scale){Canvas.ReleaseCapture();Canvas.SendMessage(Handle,161,(IntPtr)2,IntPtr.Zero);}
             else if(id>=0)Act(id);
         };
         MouseWheel+=(a,e)=>{if(e.X<422*scale)Scroll(e.Delta>0?-1:1);else Page(e.Delta>0?-1:1);};
@@ -118,26 +115,14 @@ sealed class Studio:Form{
     void Page(int step){if(selected==null)return;offset=Math.Max(0,Math.Min((tab==1?selected.Conflicts.Count:selected.Files.Count)-3,offset+step));Invalidate();}
     int At(Point p){foreach(var q in hit)if(q.Value.Contains((int)(p.X/scale),(int)(p.Y/scale)))return q.Key;return -1;}
     void Zone(int id,int x,int y,int w,int h){if(id>=0)hit[id]=new Rectangle(x,y,w,h);}
-    void Box(int x,int y,int w,int h,Color c,int r=0){
-        using(var b=new SolidBrush(c)){
-            if(r==0){g.FillRectangle(b,x,y,w,h);return;}
-            using(var p=new GraphicsPath()){
-                int d=r*2;p.AddArc(x,y,d,d,180,90);p.AddArc(x+w-d,y,d,d,270,90);
-                p.AddArc(x+w-d,y+h-d,d,d,0,90);p.AddArc(x,y+h-d,d,d,90,90);p.CloseFigure();g.FillPath(b,p);
-            }
-        }
-    }
+    void Box(int x,int y,int w,int h,Color c,int r=0){Canvas.Box(g,c,x,y,w,h,r);}
     void T(string text,int x,int y,int w,int size,Color c,bool bold=false,bool center=false,bool brand=false){
         using(var f=brand&&display!=null?new Font(display,size,FontStyle.Italic,GraphicsUnit.Pixel):
             new Font(bold?"Segoe UI Semibold":"Segoe UI",size,FontStyle.Regular,GraphicsUnit.Pixel))
-        using(var b=new SolidBrush(c))using(var fmt=new StringFormat(StringFormat.GenericTypographic)){
-            fmt.FormatFlags=StringFormatFlags.NoWrap;fmt.Trimming=StringTrimming.EllipsisCharacter;
-            fmt.Alignment=center?StringAlignment.Center:StringAlignment.Near;
-            fmt.LineAlignment=StringAlignment.Center;
+        using(var b=new SolidBrush(c))using(var fmt=Canvas.SingleLine(center))
             g.DrawString(text??"",f,b,new RectangleF(x,y-18,w,36),fmt);
-        }
     }
-    void Line(int x,int y,int a,int b,Color c,float width=1){using(var p=new Pen(c,width))g.DrawLine(p,x,y,a,b);}
+    void Line(int x,int y,int a,int b,Color c,float width=1){Canvas.Line(g,c,x,y,a,b,width);}
     void Dot(int x,int y,Color color){using(var b=new SolidBrush(color))g.FillEllipse(b,x-3,y-3,6,6);}
     static readonly bool HasSdk=File.Exists(Path.Combine(Library.Root,"SDK","gamma_mod.py"));
     static readonly bool HasWorld=File.Exists(Path.Combine(Library.Root,"Gamma World.exe"));
@@ -373,7 +358,7 @@ sealed class Studio:Form{
         base.Dispose(disposing);
     }
     [STAThread]static int Main(string[] args){
-        SetProcessDPIAware();Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+        Canvas.SetProcessDPIAware();Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
         bool test=args.Length==2&&args[0]=="--preview";
         if(test) Language.English=Environment.GetEnvironmentVariable("GAMMA_STUDIO_PREVIEW")!="ru";
         if(args.Length>0&&!test)return 2;

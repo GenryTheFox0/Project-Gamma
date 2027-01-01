@@ -19,9 +19,6 @@ using Timer=System.Windows.Forms.Timer;
 sealed class GammaSetup:Form {
     const int W=1168,H=640;
     static readonly Color green=Art.Lime,ink=Art.Ink,white=Art.Paper,dim=Art.Faint,panel=Color.FromArgb(22,33,36);
-    [DllImport("user32.dll")]static extern bool SetProcessDPIAware();
-    [DllImport("user32.dll")]static extern bool ReleaseCapture();
-    [DllImport("user32.dll")]static extern IntPtr SendMessage(IntPtr w,int msg,IntPtr wp,IntPtr lp);
     readonly TextBox source=new TextBox(),dest=new TextBox();
     readonly Dictionary<int,Rectangle> hot=new Dictionary<int,Rectangle>();
     readonly Stopwatch ticker=Stopwatch.StartNew();
@@ -67,7 +64,7 @@ sealed class GammaSetup:Form {
             Invalidate();};
         MouseMove+=(s,e)=>{int id=Find(e.Location);if(id!=hover){hover=id;Cursor=hover>=0?Cursors.Hand:Cursors.Default;Invalidate();}};
         MouseDown+=(s,e)=>{if(e.Button!=MouseButtons.Left)return;press=Find(e.Location);
-            if(press==-1 && (e.Y<64*scale||e.X<363*scale)){ReleaseCapture();SendMessage(Handle,161,new IntPtr(2),IntPtr.Zero);}};
+            if(press==-1 && (e.Y<64*scale||e.X<363*scale)){Canvas.ReleaseCapture();Canvas.SendMessage(Handle,161,new IntPtr(2),IntPtr.Zero);}};
         MouseUp+=(s,e)=>{int id=Find(e.Location);if(id>=0&&id==press)Act(id);press=-1;};
         MouseLeave+=(s,e)=>{hover=-1;Invalidate();};
         KeyDown+=(s,e)=>{
@@ -226,7 +223,7 @@ sealed class GammaSetup:Form {
             if(Directory.Exists(saves))Directory.Delete(saves,false);
             Directory.Move(tmp,saves);
         }finally{
-            if(Directory.Exists(tmp)&&(File.GetAttributes(tmp)&FileAttributes.ReparsePoint)==0)Directory.Delete(tmp,true);
+            Disc.DeleteFolder(tmp);
         }
     }
     void ImportProgress(){
@@ -277,8 +274,8 @@ sealed class GammaSetup:Form {
         finally{busy=false;LayoutFields();job.Dispose();job=null;Invalidate();}
     }
     void TextAt(string s,int x,int y,int n,Color c,bool black=false){Art.Draw(g,s,x,y,n,c,black);}
-    void Box(int x,int y,int w,int h,Color c){using(var br=new SolidBrush(c))g.FillRectangle(br,x,y,w,h);}
-    void Line(int x,int y,int X,int Y,Color c,int n=1){using(var pen=new Pen(c,n))g.DrawLine(pen,x,y,X,Y);}
+    void Box(int x,int y,int w,int h,Color c){Canvas.Box(g,c,x,y,w,h);}
+    void Line(int x,int y,int X,int Y,Color c,int n=1){Canvas.Line(g,c,x,y,X,Y,n);}
     void Info(string s,int x,int y,int w,int h,int n,Color c){
         using(var br=new SolidBrush(c))using(var sf=new StringFormat(StringFormat.GenericTypographic)){
             sf.Trimming=StringTrimming.EllipsisCharacter;g.DrawString(s,Art.Font(n,false),br,new RectangleF(x,y,w,h),sf);
@@ -341,13 +338,8 @@ sealed class GammaSetup:Form {
     }
 
     void Label(string t,int x,int y,int w,int h,int size,Color color,bool bold=false,bool center=false){
-        using(var b=new SolidBrush(color))using(var format=new StringFormat(StringFormat.GenericTypographic)){
-            format.Trimming=StringTrimming.EllipsisCharacter;
-            format.FormatFlags=StringFormatFlags.NoWrap;
-            format.LineAlignment=StringAlignment.Center;
-            format.Alignment=center?StringAlignment.Center:StringAlignment.Near;
+        using(var b=new SolidBrush(color))using(var format=Canvas.SingleLine(center))
             g.DrawString(t,Art.Font(size,bold),b,new RectangleF(x,y,w,h),format);
-        }
     }
     void FolderGlyph(int x,int y,bool ready,bool over){
         var color=over?white:ready?teal:green;
@@ -489,7 +481,7 @@ sealed class GammaSetup:Form {
         base.Dispose(disposing);
     }
     [STAThread] static int Main(string[] args){
-        SetProcessDPIAware();
+        Canvas.SetProcessDPIAware();
         try{
             var options=new Options();
             if(args.Length==3&&args[0]=="--import-save"){CopyProgress(args[1],args[2],true);return 0;}

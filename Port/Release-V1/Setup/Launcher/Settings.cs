@@ -31,11 +31,8 @@ internal static class Gamma {
     [DllImport("kernel32",CharSet=CharSet.Unicode)] static extern uint GetPrivateProfileString(string sec,string key,string def,StringBuilder data,uint size,string file);
     [DllImport("kernel32",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool WritePrivateProfileString(string section,string key,string value,string file);
     [DllImport("user32",CharSet=CharSet.Unicode)] static extern bool EnumDisplaySettingsW(string name,int index,IntPtr mode);
-    [DllImport("user32.dll")] internal static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] internal static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")] internal static extern bool ShowWindow(IntPtr h,int mode);
-    [DllImport("user32.dll")] internal static extern bool ReleaseCapture();
-    [DllImport("user32.dll")] internal static extern IntPtr SendMessage(IntPtr h,uint msg,IntPtr w,IntPtr l);
     internal static void Displays(){
         Array.Clear(Hz,0,Hz.Length);
         var mem=Marshal.AllocHGlobal(220);

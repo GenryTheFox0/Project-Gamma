@@ -91,23 +91,31 @@ internal sealed class Disc {
         return string.Join(" / ",known.Where(e=>e.Player==null||included.Contains(e.Player)).Select(e=>e.Label));
     }}
     string Labels(string separator){return string.Join(separator,editions.Select(e=>e.Label));}
+    // Hash the next bytes of input and pass the size of every block in the buffer to use.
+    string Hash(Stream input,long left,string name,Action<int> use){
+        using(var sha=SHA256.Create()){
+            while(left>0){
+                cancel.ThrowIfCancellationRequested();
+                int n=input.Read(block,0,(int)Math.Min(block.Length,left));
+                if(n<=0)throw new EndOfStreamException(name);
+                sha.TransformBlock(block,0,n,null,0);left-=n;
+                use(n);
+            }
+            sha.TransformFinalBlock(block,0,0);
+            return BitConverter.ToString(sha.Hash).Replace("-","");
+        }
+    }
+    // Delete a temporary folder of the setup, but never the target of a link.
+    internal static void DeleteFolder(string path){
+        if(Directory.Exists(path)&&(File.GetAttributes(path)&FileAttributes.ReparsePoint)==0)Directory.Delete(path,true);
+    }
     // The executable decides which edition this is. Its hash also explains a disc that this setup cannot use.
     void Identify(Part xex){
         string hash;
         var input=xex.Open();
         try{
             if(xex.Shared)input.Position=xex.Offset;
-            using(var sha=SHA256.Create()){
-                long left=xex.Size;
-                while(left>0){
-                    cancel.ThrowIfCancellationRequested();
-                    int n=input.Read(block,0,(int)Math.Min(block.Length,left));
-                    if(n<=0)throw new EndOfStreamException("default.xex");
-                    sha.TransformBlock(block,0,n,null,0);left-=n;
-                }
-                sha.TransformFinalBlock(block,0,0);
-                hash=BitConverter.ToString(sha.Hash).Replace("-","");
-            }
+            hash=Hash(input,xex.Size,"default.xex",n=>{});
         }finally{if(!xex.Shared)input.Dispose();}
         edition=editions.FirstOrDefault(e=>e.Xex==hash);
         if(edition!=null)return;
@@ -172,20 +180,13 @@ internal sealed class Disc {
                 bool share=shareAssets && part.Original!=null && item.Name.StartsWith("data/",StringComparison.OrdinalIgnoreCase)
                     && !item.Name.EndsWith("OBJECTS.ARC",StringComparison.OrdinalIgnoreCase)
                     && CreateHardLink(dest,part.Original,IntPtr.Zero);
-                using(Stream output=share?Stream.Null:(Stream)new FileStream(dest,FileMode.CreateNew,FileAccess.Write,FileShare.None,131072,FileOptions.SequentialScan))
-                using(var sha=SHA256.Create()){
-                    long left=item.Bytes;
-                    while(left>0){
-                        cancel.ThrowIfCancellationRequested();
-                        int n=input.Read(block,0,(int)Math.Min(block.Length,left));
-                        if(n<=0)throw new EndOfStreamException(item.Name);
-                        sha.TransformBlock(block,0,n,null,0);
-                        output.Write(block,0,n);left-=n;current+=n;
+                using(Stream output=share?Stream.Null:(Stream)new FileStream(dest,FileMode.CreateNew,FileAccess.Write,FileShare.None,131072,FileOptions.SequentialScan)){
+                    var hash=Hash(input,item.Bytes,item.Name,n=>{
+                        output.Write(block,0,n);current+=n;
                         Show(start+(int)(current*(90-start)/total),"Проверяем и копируем игру","Checking and copying game files",item.Name);
-                    }
+                    });
                     if(!part.Shared&&input.ReadByte()!=-1)throw new InvalidDataException(item.Name);
-                    sha.TransformFinalBlock(block,0,0);
-                    if(BitConverter.ToString(sha.Hash).Replace("-","")!=item.Hash)
+                    if(hash!=item.Hash)
                         throw new InvalidDataException(T("Не совпадает SHA-256. Нужен неизменённый диск "+edition.Label+". Файл — ","SHA-256 mismatch. Use an unmodified "+edition.Label+" disc. File — ")+item.Name);
                 }
             }finally{if(!part.Shared)input.Dispose();}
@@ -433,8 +434,7 @@ internal sealed class Disc {
             report(100,en?"Ready to play":"Всё готово",@"Gamma\Direct\GAMMA.exe");
         }finally{
             if(!complete&&Directory.Exists(temporary)&&Path.GetDirectoryName(Path.GetFullPath(temporary))==parent&&
-               Path.GetFileName(temporary).StartsWith(".Gamma-",StringComparison.Ordinal)&&
-               (File.GetAttributes(temporary)&FileAttributes.ReparsePoint)==0)Directory.Delete(temporary,true);
+               Path.GetFileName(temporary).StartsWith(".Gamma-",StringComparison.Ordinal))DeleteFolder(temporary);
         }
     }
 }

@@ -41,12 +41,7 @@ partial class Launcher : Form {
     readonly Dictionary<string,Font> faces=new Dictionary<string,Font>();
     static Stream Asset(string name){return Assembly.GetExecutingAssembly().GetManifestResourceStream(name);}
     void FontAsset(string name){
-        using(var st=Asset(name))using(var b=new BinaryReader(st)){
-            var raw=b.ReadBytes((int)st.Length);
-            var p=Marshal.AllocCoTaskMem(raw.Length);allocated.Add(p);
-            Marshal.Copy(raw,0,p,raw.Length);
-            fonts.AddMemoryFont(p,raw.Length);
-        }
+        allocated.Add(Canvas.AddFont(fonts,Asset(name)));
     }
     internal Launcher(bool testing){
         proof=testing;
@@ -111,20 +106,9 @@ partial class Launcher : Form {
         return f;
     }
     void Box(Color c,int x,int y,int w,int h,int r=0){
-        if(w<=0||h<=0)return;
-        using(var b=new SolidBrush(c)){
-            if(r==0){g.FillRectangle(b,x,y,w,h);return;}
-            using(var path=new GraphicsPath()){
-                int d=r*2;
-                path.AddArc(x,y,d,d,180,90);path.AddArc(x+w-d,y,d,d,270,90);
-                path.AddArc(x+w-d,y+h-d,d,d,0,90);path.AddArc(x,y+h-d,d,d,90,90);
-                path.CloseFigure();g.FillPath(b,path);
-            }
-        }
+        if(w>0&&h>0)Canvas.Box(g,c,x,y,w,h,r);
     }
-    void RuleAt(int x,int y,int x1,int y1,Color c,float width=1){
-        using(var pen=new Pen(c,width)){g.DrawLine(pen,x,y,x1,y1);}
-    }
+    void RuleAt(int x,int y,int x1,int y1,Color c,float width=1){Canvas.Line(g,c,x,y,x1,y1,width);}
     void Dot(Color c,int x,int y,int r){using(var b=new SolidBrush(c))g.FillEllipse(b,x-r,y-r,2*r,2*r);}
     void Label(string str,int x,int y,int w,int h,int size,Color c,bool bold=false,int alignment=0){
         using(var b=new SolidBrush(c))using(var f=(StringFormat)StringFormat.GenericTypographic.Clone()){
