@@ -2,13 +2,10 @@
 from pathlib import Path
 import hashlib
 import re
-import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from host_addresses import adapt
 from win_memory import windows_allocations
 from win_title import desktop_title
-
 
 from source_edit import one, source
 from test_bench import NATIVE as here, WINDOWS_1803, include, adapter_flags, overlay, scratch

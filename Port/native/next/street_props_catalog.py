@@ -1,19 +1,15 @@
 """Verify the retail street visuals and their breakable stages in RU and USA data.
 
 Reads the original files. The generated list contains only stage-zero model keys.
-Usage: python -B next/street_props_catalog.py --work <private QA directory>
+Usage: python -B -m next.street_props_catalog --work <private QA directory>
 """
 from pathlib import Path
-import argparse, csv, hashlib, json, re, struct, sys, zlib
+import argparse, csv, hashlib, json, re, struct, zlib
 from collections import defaultdict
 
-root=Path(__file__).resolve().parents[3]
-sys.path[:0]=[str(root/'source/pc2008_mod/tools'),str(root/'source/ci')]
-from audit_hulk_pc_x360_ui_assets import parse_index
+from next.dataset_index import CHECKOUT,DATA_PATHS,read_index
 from breakable_codec import envelope, schema
 
-DATA_PATHS=(root/'Beta4/Play/RU_Game/data/xenon',
-            root/'Beta4/Play/TRG/Base/IncredibleHulk/games/incredible_hulk/game/data/xenon')
 STREET=re.compile(
     r'(?:cp_(?:bench(?:_cluster[abc])?|cement_bench|trashcan_0[01])|'
     r'p_(?:city_)?(?:busstopa|cafechaira|constructionsigna|firehydrant[ab]|gassigna|'
@@ -68,10 +64,7 @@ def city_tail(folder,index):
     return group('QuickDatas'),group('Objects')
 
 def collect(folder):
-    p=parse_index((folder/'index.ind').read_bytes())
-    assert p['endianness']=='big'
-    index={g.lower():{int(rec['hash'],16):(rec['offset'],rec['size'],rec['reserved'])
-                      for rec in lst} for g,lst in p['groups'].items()}
+    index=read_index(folder)
     blobs={g:(folder/(g[:8].upper()+'.ARC')).read_bytes()
            for g in ('objects','qdmetadatas','quickdatas')}
     def record(group,k):
@@ -143,12 +136,12 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--work',type=Path,required=True)
     d=parser.parse_args().work.resolve()
-    if d==root or root in d.parents:raise ValueError('Specify a private QA folder outside the game')
+    if d==CHECKOUT or CHECKOUT in d.parents:raise ValueError('Specify a private QA folder outside the game')
     d.mkdir(exist_ok=True,parents=True)
     a=collect(DATA_PATHS[0])
     assert a==collect(DATA_PATHS[1])
     models,rows,excluded=a
-    import camera_hook_inspect as c
+    from next import camera_hook_inspect as c
     assert c.string(0x820037d8)==b'EIBruceBreakable'
     assert c.dest(c.word(0x820035a8+124))==0x821f2370
     assert c.dest(c.word(0x820740d8+44))==0x826fcd38

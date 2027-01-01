@@ -1,17 +1,5 @@
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#include "cpu/ppc_ops.h"
+#include "test_refused_calls.hpp"
 #include "core/log.h"
-#include <algorithm>
-#include <array>
-#include <cassert>
-#include <cmath>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <fcntl.h>
-#include <io.h>
 
 namespace gamma_doors { double gain(const uint8_t*, uint32_t, uint32_t, double, double); }
 namespace logx { void Write(Level, const char*, ...) { std::abort(); } }
@@ -20,7 +8,6 @@ namespace logx { void Write(Level, const char*, ...) { std::abort(); } }
 // actual hkpKeyframedRigidMotion velocity setters must fail this test.
 PPC_FUNC(sub_82503290) { std::abort(); }
 PPC_FUNC(__imp__sub_824F72A8) { std::abort(); }
-void ppc_icall(PPCContext&, uint8_t*, uint32_t) { std::abort(); }
 #define sub_824CBDE8 __imp__sub_824CBDE8
 #define sub_824F7828 __imp__sub_824F7828
 #define sub_8256C490 __imp__sub_8256C490
@@ -42,8 +29,7 @@ void word(uint32_t p, uint32_t v) { ppc_st32(mem+p, v); }
 
 void setup() {
     _setmode(_fileno(stdin), _O_BINARY);
-    mem = static_cast<uint8_t*>(VirtualAlloc(nullptr, 1ull<<32, MEM_RESERVE, PAGE_NOACCESS));
-    assert(mem && VirtualAlloc(mem+0x10000, 0x30000, MEM_COMMIT, PAGE_READWRITE));
+    mem = reserveGuest(1ull<<32, {{0x10000, 0x30000}});
     for (unsigned i=0; i!=2; ++i) {
         uint32_t p=0, n=0;
         read(&p, 4); read(&n, 4);

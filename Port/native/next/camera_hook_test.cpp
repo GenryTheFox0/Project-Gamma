@@ -1,13 +1,6 @@
 // Compare the native control adapter with the game's own view/projection
 // and six-plane update on a private pose, with no executable or save loaded.
-#define NOMINMAX
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#include <cassert>
-#include <cstdio>
-#include <array>
-#include <algorithm>
-#include <random>
+#include "test_headers.hpp"
 #include "cpu/ppc_ops.h"
 #include "core/log.h"
 #undef LOGR

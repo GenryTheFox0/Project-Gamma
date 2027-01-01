@@ -1,15 +1,11 @@
 """Differential replay of generated D3D12 code and headless WARP tests.
-Run from native with python -B next/residency_test.py --baseline <out> --work <private-directory> --syntax
+Run from native with python -B -m next.residency_test --baseline <out> --work <private-directory> --syntax
 """
 import json
-from pathlib import Path
-import sys
 
-sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from next.residency import adapt
 from source_edit import digest, one, part, source
-from test_bench import NATIVE, RUNTIME as SDK, adapter_flags, overlay_arguments, private_work
+from test_bench import NATIVE, RUNTIME as SDK, adapter_flags, overlay_arguments, overlay_session
 
 HERE = NATIVE / 'next'
 
@@ -61,8 +57,7 @@ def fragment(text, candidate):
 def main():
     parser = overlay_arguments(__doc__)
     parser.add_argument('--input', default='next_display.cpp', choices=['next_display.cpp','skyline_display.cpp'])
-    args = parser.parse_args()
-    base, work = private_work(args.baseline, args.work)
+    args, base, work = overlay_session(parser)
     jobs = {'gpu/d3d12': base / args.input}
     before = source(jobs['gpu/d3d12'])
     adapt(NATIVE, jobs, source, work.put, one)

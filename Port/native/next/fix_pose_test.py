@@ -1,18 +1,25 @@
 """CPU-only soldier regression. No game, profile, controller or save access."""
-import argparse
 from pathlib import Path
 import re
 import struct
-import sys
 
-sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from next import fix_pose, soldier, native_entries
 from source_edit import one, source
-from test_bench import (GENERATED, GUEST_FLAGS, NATIVE, ROOT, RUNTIME, TITLE_PACK, TitleData, compiler, include,
-                        low_priority, scratch, title_function as routine, title_unit)
+from test_bench import (candidate_arguments, GENERATED, GUEST_FLAGS, NATIVE, ROOT, RUNTIME, TITLE_PACK, TitleData, compiler, include,
+                        low_priority, refused, scratch, title_function as routine, title_unit)
 
 here = NATIVE
+
+
+# Callbacks into the world and its physics, which only have to be counted.
+WORLD = '''sub_825BA968 sub_825BAA90 sub_826FBD70 sub_826B39B8 sub_82621A40 sub_825B80A0 sub_82622278'''
+# The tested routines must not reach these.
+UNREACHED = '''sub_825B8550 sub_825F43A8 sub_829A29F8 local_sub_829A2C30 __imp__sub_82608390 sub_825F0DB0
+    sub_825F2538 __imp__sub_825EFE08 sub_825F1FF8 sub_825F2B40 sub_826B2720 __imp__sub_82737FD0
+    sub_825CBFD0 __imp__sub_825AF650 local_sub_825AE888 local_sub_825AE918 sub_825AE8D8 sub_825AED10
+    sub_825B3E20 sub_825B7318 __imp__sub_825F0418 __imp__sub_825F23B8 local_sub_825EFE08 sub_825EFC40
+    sub_825EFCB8 sub_826C3910 local_sub_825EF340 sub_826BE640 sub_826BE6D0 sub_826BE770 sub_829F4F5C
+    sub_825F64D8'''
 
 
 def payload(path):
@@ -63,9 +70,7 @@ def fixtures(stock, changed):
 
 
 def run():
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--temp', type=Path, required=True)
-    parser.add_argument('--candidate', type=Path)
+    parser = candidate_arguments(__doc__)
     parser.add_argument('--pack', type=Path, default=TITLE_PACK)
     args = parser.parse_args()
     low_priority()
@@ -84,6 +89,8 @@ def run():
         changed = {i: source(jobs[f'ppc{i}']) for i in stock}
         code = one(source(here / 'next/fix_pose_test.cpp'), '// INCLUDE GUARDS',
                    source(here / 'next/fix_pose.inc'))
+        code = one(code, '// WORLD CALLBACKS', refused(*UNREACHED.split()) + ''.join(
+            f'PPC_FUNC({name}) {{ ++callbacks; }}\n' for name in WORLD.split()))
         cpp = temp.put('compare.cpp', one(code, '// INCLUDE ROUTINES', fixtures(stock, changed)))
         cc = [compiler(), *GUEST_FLAGS, *include(RUNTIME, GENERATED)]
         temp.run([temp.build('compare', cc, cpp)], input=raw)

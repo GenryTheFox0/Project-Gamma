@@ -1,9 +1,4 @@
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#include <cassert>
-#include <thread>
-#include <cstdio>
+#include "test_headers.hpp"
 #include "kernel/exports.h"
 #include "mix.h"
 

@@ -1,11 +1,7 @@
 """Offline tests for the next desktop candidate. Never imports the game builder."""
-import argparse
-from pathlib import Path
-import sys
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from next.graphics import adapt
 from source_edit import one,part,source
-from test_bench import NATIVE as native,RUNTIME as sdk,compiler,include,overlay,scratch
+from test_bench import NATIVE as native,RUNTIME as sdk,compiler,include,overlay,refused,scratch,syntax_requested
 
 tmp={}
 
@@ -40,15 +36,7 @@ def device(d):
     # Run the 0.4.3 title's actual initializer as a reference. Keep platform
     # callbacks deterministic, and supply independent simulated allocators.
     code=r'''
-#include <algorithm>
-#include <array>
-#include <cassert>
-#include <cstdio>
-#include <cstring>
-#include <functional>
-#include <mutex>
-#include <vector>
-#include "cpu/ppc_ops.h"
+#include "test_device.hpp"
 #include "kernel/kernel.h"
 namespace kernel { uint8_t* g_base=nullptr; }
 using namespace kernel;
@@ -61,9 +49,6 @@ namespace app {
 enum class Renderer { D3D12,D3D11 };
 struct Settings {Renderer renderer=Renderer::D3D12;};
 Settings& Get(){static Settings s;return s;}
-}
-namespace hulk::xex6534 {
-struct Host {bool enabled=false;bool Enabled(){return enabled;}}g_host_services;
 }
 namespace gpu {
 struct Backend {
@@ -89,24 +74,16 @@ uint32_t AllocPhysical(uint32_t n,uint32_t,uint32_t,uint32_t,uint32_t){
 }
 void FreePhysical(uint32_t a){assert(a==0x100000);++released;}
 }
-[[noreturn]] void ppc_trap(PPCContext&,uint32_t,const char*){std::abort();}
-PPC_FUNC(local_sub_82738BA0){std::memset(base+uint32_t(ctx.r[3]),int(ctx.r[4]),uint32_t(ctx.r[5]));}
-PPC_FUNC(local_sub_8289CD78){std::abort();}
 unsigned originalBytes=0;
 PPC_FUNC(sub_8260A300){
     auto n=uint32_t(ctx.r[3]);originalBytes+=n;
     ctx.r[3]=n==96?0x80000:n==32?0x80100:n<0x100000?0x100000:0x100000+R32(0x70004);
 }
-PPC_FUNC(sub_8260A308){assert(!ctx.r[3]);}
-PPC_FUNC(sub_828A9EB8){std::abort();}
-PPC_FUNC(sub_82884D20){std::abort();}
-PPC_FUNC(sub_82886648){std::abort();}
-PPC_FUNC(sub_82886428){std::abort();}
-PPC_FUNC(sub_828867E0){std::abort();}
 PPC_FUNC(testImport){ctx.r[3]=0;}
 void GammaRingStore(unsigned,unsigned){}
 void GammaPrimaryStore(unsigned,unsigned){}
 '''
+    code+=refused('local_sub_8289CD78','sub_828A9EB8','sub_82884D20','sub_82886648','sub_82886428','sub_828867E0')
     stock=source(overlay('d3d9.cpp'))
     code+=part(stock,'extern "C" bool GammaSubmitDeviceBatch() {','// USA 6534 device state.')
     old=source(overlay('host_commands_64.cpp'))
@@ -192,18 +169,8 @@ def frames(d):
     queue=tmp['graphics_queue.cpp']
     d12=tmp['graphics_present.cpp']
     code=r'''
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
+#include "test_headers.hpp"
 #include <d3d12.h>
-#include <algorithm>
-#include <array>
-#include <cassert>
-#include <cstdio>
-#include <cstdint>
-#include <cstring>
-#include <memory>
-#include <random>
 #include "gpu/xenos_format.h"
 namespace gpu { struct Backend{}; }
 '''
@@ -260,11 +227,9 @@ int main(){
 
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser()
-    parser.add_argument('--syntax',action='store_true')
-    args=parser.parse_args()
+    check=syntax_requested(__doc__)
     jobs=candidate()
     with scratch('graphics_qa_') as d:
         device(d)
         frames(d)
-        if args.syntax:syntax(jobs,d)
+        if check:syntax(jobs,d)

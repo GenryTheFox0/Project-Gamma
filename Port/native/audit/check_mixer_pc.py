@@ -3,12 +3,17 @@
 Consumes only source and packaged scalar constants. Builds in a temporary
 directory, never starts the game and never opens an audio endpoint.
 """
-from pathlib import Path
-import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from source_edit import source
-from test_bench import NATIVE as here, TitleData, include, reference_functions, scratch, unit_flags
+from test_bench import NATIVE as here, TitleData, reference_functions, refused, routine_table, run_with_dispatch
+
+
+# Routines that the title reaches through its function table.
+CALLBACKS = '828C0498 828DD1E8 828AF370 828AEFD8 828DAFF8 828B8B00 828BEEA0 828B9D28'
+# Literal gains, cache-line stride, capture sentinel and two vtables.
+CONSTANTS = '''82004388 82058FF8 820037EC 82001228 82000428 820005A0 82E43988 82E438A8 820935D4 820935D8 820935E4
+    82092860 82092868 8204AA44 82008298 8200829C 820931D0 820931D4 82001224 82083D78 82083D7C 82092D74 82092D78
+    82092D84 82092C70 82092C84 820928A8'''
 
 
 def original():
@@ -22,15 +27,10 @@ def original():
 
 
 def constants():
-    # Read the literal gains, cache-line stride, capture sentinel and two
-    # vtables from the same package as the desktop player.
+    # Read them from the same package as the desktop player.
     title = TitleData()
     init = []
-    for addr in [0x82004388, 0x82058FF8, 0x820037EC, 0x82001228, 0x82000428, 0x820005A0,
-                 0x82E43988, 0x82E438A8, 0x820935D4, 0x820935D8, 0x820935E4, 0x82092860, 0x82092868,
-                 0x8204AA44, 0x82008298, 0x8200829C, 0x820931D0, 0x820931D4, 0x82001224,
-                 0x82083D78, 0x82083D7C, *range(0x82093220,0x82093240,4),
-                 0x82092D74, 0x82092D78, 0x82092D84, 0x82092C70, 0x82092C84, 0x820928A8]:
+    for addr in [*(int(word, 16) for word in CONSTANTS.split()), *range(0x82093220, 0x82093240, 4)]:
         data = title.read(addr)
         init.append(f'W32({addr:#x}u, {int.from_bytes(data, "big"):#x}u);')
     return '\n'.join(init)
@@ -43,8 +43,9 @@ def run():
     movie += media[media.index('void Play(std::shared_ptr<Sound>'):]
     code = template.replace('// ORIGINAL FUNCTIONS', original()).replace('// TITLE CONSTANTS', constants())
     code = code.replace('// MOVIE MIX', movie)
-    with scratch('GammaMixDiff-') as work:
-        work.run([work.build('test', unit_flags('cpu/dispatch') + include(here), code=code)], timeout=30)
+    code = code.replace('// UNUSED ROUTINES', refused('original_82738458', 'original_828AE610', 'original_828DF7E8'))
+    code = code.replace('// ROUTINE TABLE', routine_table(CALLBACKS, 'original_'))
+    run_with_dispatch(code)
 
 
 if __name__ == '__main__':

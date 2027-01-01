@@ -1,28 +1,11 @@
 // Standalone test body for desktop_services.py. No game, file IO, visible
 // windows, network or account. The runner supplies the runtime's Complete().
-#include <cassert>
-#include <cstdio>
+#include "test_xam_user.hpp"
 #include "xam/xam.h"
 #include "app/app.h"
-#define NOMINMAX
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
 namespace kernel {
 using namespace xam;
 uint8_t bytes[0x20000]{};
-uint8_t* g_base = bytes;
-ExportFn exports[1024]{};
-void RegisterExport(Library lib, uint32_t ordinal, ExportFn fn) {
-    assert(lib == Library::Xam && ordinal < 1024 && !exports[ordinal]);
-    exports[ordinal] = fn;
-}
-auto event = std::make_shared<Object>(ObjType::Event);
-ObjectRef FromHandle(uint32_t h) { return h == 42 ? event : nullptr; }
-int32_t SetEvent(Object& e) { return e.signal++; }
-Thread* Current() { static Thread t; return &t; }
-void QueueApc(Thread& t, uint32_t fn, uint32_t rc, uint32_t n, uint32_t ctx) {
-    t.apcs.push_back({fn, rc, n, ctx});
-}
 }
 namespace mem { bool IsCommitted(uint32_t p) { return p >= 0x10000 && p < sizeof(kernel::bytes); } }
 namespace app { void* Window() { return reinterpret_cast<void*>(1); } }
@@ -80,9 +63,11 @@ INT_PTR TestAnswer(const DLGTEMPLATE* tpl, DLGPROC callback, LPARAM param) {
 
 int main() {
     using namespace kernel;
+    g_base = bytes;
     constexpr uint32_t sp = 0x12000, result = 0x13000, ov = 0x14000, list = 0x15000;
     auto call = [](unsigned ord, std::initializer_list<uint32_t> args) {
-        assert(exports[ord]);
+        auto fn = registered[unsigned(Library::Xam)][ord];
+        assert(fn);
         PPCContext c{};
         c.r[1] = sp;
         uint32_t n = 0;
@@ -91,7 +76,7 @@ int main() {
             else W32(sp + 0x54 + 8*(n-8), v);
             ++n;
         }
-        exports[ord](c, g_base);
+        fn(c, g_base);
         return c.r[3];
     };
     auto wide = [](uint32_t p, const wchar_t* text) {
@@ -105,7 +90,7 @@ int main() {
     W32(ov+12, 42); W32(ov+16, 123); W32(ov+20, 789);
     auto checkAsync = [](uint32_t error) {
         assert(R32(ov) == error && R32(ov+4) == 0 && R32(ov+24) == error);
-        assert(event->signal == 1); event->signal = 0;
+        assert(ready->signal == 1); ready->signal = 0;
         auto& queue = Current()->apcs;
         assert(queue.size() == 1 && (queue.front() == std::array<uint32_t,4>{123, error, 0, 789}));
         queue.clear();

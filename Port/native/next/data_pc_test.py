@@ -1,17 +1,12 @@
 """Compile the five unmodified USA routines and the desktop implementation
 as separate translation units using the actual game and host build flags.
-This harness never starts the game. Use python -B next/data_pc_test.py.
+This harness never starts the game. Use python -B -m next.data_pc_test.
 """
-import argparse
 import json
-from pathlib import Path
-import sys
 
-sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from next import data_pc
 from source_edit import digest, one, source
-from test_bench import (NATIVE, ROOT, TitleData, find_unit, low_priority, scratch, title_unit, unit_flags)
+from test_bench import (candidate_arguments, NATIVE, ROOT, TitleData, find_unit, low_priority, scratch, title_unit, unit_flags)
 
 here = NATIVE
 
@@ -28,10 +23,7 @@ def reference():
 
 
 def run():
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--temp', type=Path)
-    parser.add_argument('--candidate', type=Path)
-    args = parser.parse_args()
+    args = candidate_arguments(__doc__).parse_args()
     low_priority()
     table = TitleData().read(0x82e30c68, 1024)
     guest, pc = unit_flags('ppc47'), unit_flags('+data_pc')

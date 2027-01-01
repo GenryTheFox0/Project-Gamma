@@ -1,37 +1,16 @@
 """CPU-only differential check; no game launch, GPU device or installed files."""
-import argparse
-from pathlib import Path
 import struct
-import sys
 
-sys.dont_write_bytecode=True
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from next.formats import adapt
 from source_edit import one,part,source
-from test_bench import BANK,NATIVE as native,RUNTIME as sdk,compiler,include,low_priority,overlay,private_input,scratch
-
-
-def entries():
-    info=private_input(BANK/'index.ind').read_bytes()
-    ids=struct.unpack_from('>53I',info,4)
-    for i in range(0,52,2):
-        k,begin,end=ids[i:i+3]
-        name=info[k:begin].split(b'\0')[0].decode('ascii')
-        if name not in ('Models','Textures'):continue
-        n=abs(struct.unpack_from('>i',info,begin)[0])
-        for j in range(n):
-            key,=struct.unpack_from('>I',info,begin+4+j*4)
-            off=begin+4+4*n+j*12
-            if off+12>end:raise ValueError('bad asset index')
-            p,size,kind=struct.unpack_from('>III',info,off)
-            yield name,key,p,size
+from test_bench import BANK,asset_index,syntax_requested,NATIVE as native,RUNTIME as sdk,compiler,include,low_priority,overlay,scratch
 
 
 def samples(folder):
     # Five authored fields, stride 32. Match the declaration, both payload
     # lengths and every referenced vertex before using data as geometry.
     desc=bytes.fromhex('0520000200000c10060010100300142e05001c000501')
-    models=[e for e in entries() if e[0]=='Models' and 300<e[3]<130000][:128]
+    models=[e[:4] for e in asset_index(BANK) if e[0]=='Models' and 300<e[3]<130000][:128]
     groups=vertices=indices=0
     with (BANK/'MODELS.ARC').open('rb') as raw,(folder/'geometry.bin').open('wb') as out:
         for _,key,p,z in models:
@@ -54,7 +33,7 @@ def samples(folder):
     if groups<100 or vertices<10000:raise ValueError('Insufficient model records')
     found={}
     with (BANK/'TEXTURES.ARC').open('rb') as raw,(folder/'images.bin').open('wb') as out:
-        for name,key,p,z in entries():
+        for name,key,p,z,_ in asset_index(BANK):
             if name!='Textures' or not 4096<z<=0x200000:continue
             raw.seek(p)
             header=raw.read(128)
@@ -80,23 +59,8 @@ def samples(folder):
 
 def exercise(old,new,folder):
     code=r'''
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
+#include "test_headers.hpp"
 #include <d3d12.h>
-#include <algorithm>
-#include <array>
-#include <atomic>
-#include <bit>
-#include <cassert>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <fstream>
-#include <memory>
-#include <random>
-#include <utility>
-#include <vector>
 #include "gpu/backend.h"
 '''
     code+=source(sdk/'gpu/xenos_format.cpp')
@@ -342,13 +306,11 @@ int main(){geometry();additional();textures();}
 
 
 if __name__=='__main__':
-    args=argparse.ArgumentParser()
-    args.add_argument('--syntax',action='store_true')
-    cli=args.parse_args()
+    syntax=syntax_requested(__doc__)
     low_priority()
     with scratch('formats_qa_') as folder:
         old=source(overlay('d3d12.cpp'))
         new=adapt(native,source,one,old)
         samples(folder)
         exercise(old,new,folder)
-        if cli.syntax:folder.check_syntax('gpu/d3d12',folder.put('formats_d3d12.cpp',new))
+        if syntax:folder.check_syntax('gpu/d3d12',folder.put('formats_d3d12.cpp',new))

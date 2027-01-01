@@ -1,16 +1,13 @@
 """Differential Windows video tests using the isolated PC candidate overlays.
-Run python -B next/video_pc_test.py --baseline ... --work ... [--syntax].
+Run python -B -m next.video_pc_test --baseline ... --work ... [--syntax].
 No game, profile, window, GPU or installed SDK file is modified.
 """
 import json
-from pathlib import Path
 import re
-import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from next import video_pc,video_pc_device,system_pc
 from source_edit import digest,one,part as slice_text,source
-from test_bench import (GENERATED,NATIVE,ROOT,adapter_flags,find_unit,overlay_arguments,private_work)
+from test_bench import (GENERATED,NATIVE,ROOT,adapter_flags,find_unit,overlay_arguments,overlay_session)
 
 
 def function(t,a):return slice_text(t,a,'\n}')+'\n}\n'
@@ -71,8 +68,7 @@ def audit_lock():
 
 
 def main():
-    args=overlay_arguments(__doc__).parse_args()
-    d,work=private_work(args.baseline,args.work)
+    args,d,work=overlay_session(overlay_arguments(__doc__))
     jobs={'ppc'+p.stem.split('_')[-1]:p for p in d.glob('linked_unit_*.cpp')}
     jobs.update({'kernel/video':d/'api_kernel_video.cpp','+hw':d/'api_hw.cpp',
                  'kernel/xboxkrnl':d/'host64_system.cpp','kernel/boot':d/'pc_boot.cpp',
@@ -99,9 +95,7 @@ def main():
     if len(set(values.values()))!=1: raise RuntimeError(values)
     print('PASS identical captures',values,flush=True)
     if args.syntax:
-        for k,v in jobs.items():
-            if before.get(k)==v:continue
-            work.check_syntax(k,v)
+        work.check_changed(before,jobs)
     work.put('video_pc_comparison.json',json.dumps({'traces':values,'syntax':args.syntax,
             'scripts':{p.name:digest(p)
             for p in (NATIVE/'next').glob('video_pc*')}},indent=2))

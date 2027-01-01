@@ -1,10 +1,10 @@
 """Isolated test of the actual camera math and static caller guards."""
 import hashlib
 import json
-import camera_hook as camera
-from camera_hook_inspect import unit, dest, ranges, DATA
+from next import camera_hook as camera
+from next.camera_hook_inspect import unit, dest, ranges, DATA
 from source_edit import digest, one, source
-from test_bench import NATIVE, TITLE_PACK, adapter_flags, find_unit, overlay_arguments, private_work, title_body
+from test_bench import NATIVE, TITLE_PACK, adapter_flags, find_unit, overlay_arguments, overlay_session, title_body
 
 
 def harness():
@@ -32,8 +32,7 @@ def harness():
 
 
 def main():
-    args=overlay_arguments(__doc__).parse_args()
-    d,work=private_work(args.baseline,args.work)
+    args,d,work=overlay_session(overlay_arguments(__doc__))
     jobs={}
     for i in [0,7,9,11,14,38,47]:
         jobs['ppc'+str(i)]=find_unit(d,i,'city_fix_unit','data_pc_unit','linked_unit','desktop_unit','pc_unit')
@@ -42,9 +41,7 @@ def main():
     exe=work.build('camera_test',adapter_flags('+camera_hook'),work.put('test.cpp',harness()))
     result=work.run([exe,TITLE_PACK])
     if args.syntax:
-        for k,v in jobs.items():
-            if before.get(k)==v:continue
-            work.check_syntax(k,v)
+        work.check_changed(before,jobs)
     work.put('camera_comparison.json',json.dumps({'results':result.splitlines(),'syntax':args.syntax,
             'data_sha256':hashlib.sha256(DATA).hexdigest(),
             'scripts':{p.name:digest(p) for p in (NATIVE/'next').glob('camera_*')}},indent=2))

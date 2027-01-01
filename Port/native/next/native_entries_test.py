@@ -1,7 +1,5 @@
 """Compare the compiled entry map with the title's jump table and function list."""
-from pathlib import Path
-import re,struct,sys
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import re,struct
 from source_edit import source
 from test_bench import GENERATED,NATIVE,TitleData,low_priority,scratch,unit_flags
 

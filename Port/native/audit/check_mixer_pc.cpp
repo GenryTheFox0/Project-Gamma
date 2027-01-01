@@ -1,12 +1,5 @@
 // Compiled by check_mixer_pc.py with the project's original reference bodies.
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#include <array>
-#include <cassert>
-#include <chrono>
-#include <cstdio>
-#include <random>
+#include "test_headers.hpp"
 #include "kernel/kernel.h"
 #include "mix.h"
 #include "media_sound.h"
@@ -24,29 +17,16 @@ constexpr uint32_t effect = first+0x200, src = first+0x300, dst = first+0x400, r
 constexpr uint32_t left = first+0x1000, right = first+0x3000;
 constexpr uint32_t bus = first+0x5000, sink = bus+128, mixer = bus+512, groups = bus+1024;
 constexpr uint32_t handle = 0x41550001;
-namespace kernel {
-uint8_t* g_base;
-uint8_t TakeDisplayLock(uint32_t address) {
-    assert(!R32(address)); W32(address, pcr); return 1;
-}
-void DropDisplayLock(uint32_t address, uint8_t prior) {
-    assert(R32(address)==pcr && prior==1); W32(address, 0);
-}
-}
+#include "test_mixer.hpp"
 namespace mem {
 bool IsCommitted(uint32_t va) { return va >= first && va < first+extent; }
 }
 namespace logx {
 void Write(Level, const char*, ...) {}
 }
-void ppc_icall(PPCContext&, uint8_t*, uint32_t pc) { std::printf("Unexpected call %08X\n",pc); std::abort(); }
-void ppc_jump_ctr(PPCContext&, uint8_t*) { std::abort(); }
-[[noreturn]] void ppc_trap(PPCContext&, uint32_t, const char*) { std::abort(); }
 PPC_FUNC(original_82738BA0) { std::memset(base+ctx.r[3], uint8_t(ctx.r[4]), size_t(ctx.r[5])); }
-PPC_FUNC(original_82738458) { std::abort(); }
-PPC_FUNC(original_828AE610) { std::abort(); }
+// UNUSED ROUTINES
 PPC_FUNC(original_82737FD0) { std::memmove(base+uint32_t(ctx.r[3]),base+uint32_t(ctx.r[4]),uint32_t(ctx.r[5])); }
-PPC_FUNC(original_828DF7E8) { std::abort(); }
 uint64_t ppc_timebase() { return GetTickCount64()*50000ull; }
 
 // ORIGINAL FUNCTIONS
@@ -72,7 +52,6 @@ static uint32_t SubmitPacket(uint32_t id, uint32_t pcm) {
     return 0;
 }
 }
-std::array<PPCFunc*, 402> imports{};
 std::vector<PPCFunc*> lookup(3401238);
 constexpr uint32_t guestHook=0x82801000, guestVoice=0x82801010, voices=first+0x8000, vt=first+0x6200;
 std::vector<uint32_t> calls;
@@ -87,44 +66,21 @@ uint32_t observe(uint32_t fn, uint32_t arg) {
     return (arg&128)?0x80004005u:0;
 }
 void install() {
-    imports[296]=[](PPCContext& c, uint8_t*){c.r[3]=1;};
-    imports[297]=[](PPCContext& c, uint8_t*){assert(c.r[3]==1); c.r[3]=2;};
-    imports[231]=[](PPCContext& c, uint8_t*){TakeDisplayLock(uint32_t(c.r[3])); c.r[3]=0;};
-    imports[230]=[](PPCContext& c, uint8_t*){DropDisplayLock(uint32_t(c.r[3]),1); c.r[3]=0;};
+    installLocks();
     imports[295]=[](PPCContext& c, uint8_t*){c.r[3]=gamma16::SubmitPacket(uint32_t(c.r[3]),uint32_t(c.r[4]));};
     imports[307]=[](PPCContext& c, uint8_t*){assert(c.r[3]==handle); W32(uint32_t(c.r[4]),3); c.r[3]=0;};
     imports[306]=[](PPCContext& c, uint8_t*){W32(uint32_t(c.r[4]),123+uint32_t(c.r[3])); c.r[3]=0;};
     auto add=[](uint32_t addr, PPCFunc* fn){ lookup[(addr-0x82110000u)/4]=fn; };
-    add(0x828C0498,original_828C0498);
-    add(0x828DD1E8,original_828DD1E8);
-    add(0x828AF370,original_828AF370);
-    add(0x828AEFD8,original_828AEFD8);
-    add(0x828DAFF8,original_828DAFF8);
-    add(0x828B8B00,original_828B8B00);
-    add(0x828BEEA0,original_828BEEA0);
-    add(0x828B9D28,original_828B9D28);
+    struct Entry {uint32_t address; PPCFunc* routine;};
+    const Entry entries[]={
+        // ROUTINE TABLE
+    };
+    for (const auto& entry : entries) add(entry.address,entry.routine);
     add(guestHook,[](PPCContext& c,uint8_t*){c.r[3]=observe(guestHook,uint32_t(c.r[3]));});
     add(guestVoice,[](PPCContext& c,uint8_t*){c.r[3]=observe(guestVoice,uint32_t(c.r[3]));});
 }
 uint32_t run(PPCFunc* routine, uint32_t a, uint32_t b=0, uint32_t c=0) {
-    PPCContext ctx{};
-    ctx.imports = imports.data(); ctx.table = lookup.data();
-    ctx.r[1]=sp; ctx.r[3]=a; ctx.r[4]=b; ctx.r[5]=c; ctx.r[13]=pcr;
-    routine(ctx,g_base);
-    assert(ctx.r[1]==sp && ctx.r[13]==pcr);
-    return uint32_t(ctx.r[3]);
-}
-using State = std::array<uint8_t, extent>;
-void snapshot(State& s) {std::memcpy(s.data(), g_base+first, extent);}
-void restore(const State& s) {std::memcpy(g_base+first, s.data(), extent);}
-void equal(const State& s, unsigned test) {
-    auto* actual = g_base+first;
-    if (std::memcmp(actual, s.data(), extent)) {
-        unsigned i = 0;
-        while (i < extent && s[i] == actual[i]) ++i;
-        std::printf("FAIL case %u byte %04X wanted %02X actual %02X\n",test,i,s[i],actual[i]);
-        std::exit(2);
-    }
+    return runTitle(routine,lookup.data(),a,b,c);
 }
 void format(uint32_t view, unsigned n, uint32_t samples) {
     W8(view+5,6); W32(view+8,48000);
@@ -161,26 +117,26 @@ void compareRoutes() {
             W32(right+j,std::bit_cast<uint32_t>(floats(rng)));
         }
         if (n%11==0) { W32(graph,pcr); W32(graph+4,2); W32(graph+8,pcr); W8(graph+12,1); }
-        snapshot(before);
+        Block::save(before);
         assert(run(original_828B05C0,effect,src,destination)==0);
-        snapshot(expected);
-        restore(before);
+        Block::save(expected);
+        Block::restore(before);
         if (!entries && mode && !same && inPlace) {
             assert(!GammaPcRoute(effect,src,destination,pcr));
-            equal(before,n);
+            Block::expect(before,n);
             if (n%11==0) std::memset(g_base+graph,0,16);
             continue;
         }
         assert(GammaPcRoute(effect,src,destination,pcr));
-        equal(expected,n);
+        Block::expect(expected,n);
         assert(R32(graph+4)==(n%11==0?2u:0u));
         if (n%11==0) std::memset(g_base+graph,0,16);
         ++tested;
     }
     W32(src+16,24000);
-    snapshot(before);
+    Block::save(before);
     assert(!GammaPcRoute(effect,src,dst,pcr));
-    equal(before,9999);
+    Block::expect(before,9999);
     std::printf("PASS matrix: %u exact blocks, 1..6 inputs/outputs, unity, gain fades, alias, add/replace, guard\n",tested);
 }
 void compareLists() {
@@ -191,9 +147,9 @@ void compareLists() {
             auto group=j?groups+(j-1)*44:mixer+80;
             W32(group+36,123+j); W32(group+40,789-j);
         }
-        snapshot(before); run(original_828BBA18,mixer); snapshot(expected);
-        restore(before); swapLists(mixer,pcr);
-        equal(expected,count); assert(!R32(graph+4));
+        Block::save(before); run(original_828BBA18,mixer); Block::save(expected);
+        Block::restore(before); swapLists(mixer,pcr);
+        Block::expect(expected,count); assert(!R32(graph+4));
     }
     std::puts("PASS list exchange: 0..32 groups");
 }
@@ -208,14 +164,14 @@ void compareMaster() {
         answer = fail?0x80004005u:0;
         gamma_media::Play(movie?clip:nullptr);
         captured={}; clip->queued=0;
-        snapshot(before);
+        Block::save(before);
         assert(run(original_828DD508,bus)==answer);
-        snapshot(expected);
+        Block::save(expected);
         Audio baseline=captured;
-        restore(before); captured={}; clip->queued=0;
+        Block::restore(before); captured={}; clip->queued=0;
         uint32_t result=123;
         assert(master(bus,result) && result==answer);
-        equal(expected,movie*2+fail);
+        Block::expect(expected,movie*2+fail);
         assert(baseline.calls==1 && !std::memcmp(&baseline,&captured,sizeof(Audio)));
         assert(clip->queued==(movie&&!fail?256:0));
         if(!fail)assert(captured.peak>.5f && captured.after[0]!=0);
@@ -254,17 +210,17 @@ void compareGraph() {
                 W32(link,pending); W32(link+4,tail); W32(tail,link); W32(pending+4,link);
             }
         }
-        snapshot(before);
+        Block::save(before);
         calls.clear(); W32(0x8307dd98u,0);
         run(original_828BBB88,mixer,1);
         auto trace=calls; auto completed=R32(0x8307dd98u);
-        snapshot(expected); restore(before);
+        Block::save(expected); Block::restore(before);
         calls.clear(); W32(0x8307dd98u,0);
         auto volume=[](uint32_t h, uint32_t m) {
             assert(h==handle); W32(m+140,3); W32(m+132,123); W32(m+136,124);
         };
         assert(runGraph(mixer,pcr,observe,volume));
-        equal(expected,n);
+        Block::expect(expected,n);
         assert(calls==trace && R32(0x8307dd98u)==completed);
         W32(mixer+304,2); calls.clear();
         assert(!runGraph(mixer,pcr,observe,volume) && calls.empty());
@@ -316,14 +272,14 @@ void compareEffects() {
             W32(target+64*j,vtable); W32(target+64*j+32,src+4*j);
             W32(vtable+72,(n+j)%3==0?0x828C0498:(n+j)%3==1?0x828BEE80:guestOutput);
         }
-        snapshot(before);
+        Block::save(before);
         connections.clear();
         bool withSends=n&1;
         auto answer=run(withSends?original_828DE960:original_828DFCC0,bus,slot);
-        auto trace=connections; snapshot(expected);
-        restore(before); connections.clear();
+        auto trace=connections; Block::save(expected);
+        Block::restore(before); connections.clear();
         assert(effects(bus,slot,pcr,withSends,deliver)==answer);
-        assert(connections==trace); equal(expected,n);
+        assert(connections==trace); Block::expect(expected,n);
     }
     // A real 6x6 matrix as the send processor. Only the original calls into
     // the translated body. The new path must resolve the Windows DSP itself.
@@ -338,9 +294,9 @@ void compareEffects() {
         W32(at+4,std::bit_cast<uint32_t>(.12f)); W32(at+8,std::bit_cast<uint32_t>(.4f));
     }
     for(unsigned i=0;i<packetBytes;i+=4)W32(left+i,std::bit_cast<uint32_t>((int(i%27)-8)*.04f));
-    snapshot(before); assert(run(original_828DE960,bus,slot)==0);
-    snapshot(expected); restore(before);
-    assert(!effects(bus,slot,pcr,true,deliver)); equal(expected,512);
+    Block::save(before); assert(run(original_828DE960,bus,slot)==0);
+    Block::save(expected); Block::restore(before);
+    assert(!effects(bus,slot,pcr,true,deliver)); Block::expect(expected,512);
     std::puts("PASS effects: 512 chains, all 7 directions, disabled slots, bank swaps, early errors, 6x6 DSP send");
 }
 void comparePcm() {
@@ -362,20 +318,20 @@ void comparePcm() {
         W32(state+76,0x828daff8);
         for(unsigned j=0;j<6;++j) W32(state+52+j*4,std::bit_cast<uint32_t>(float(int(rng()%13)-7)*.087f));
         for(unsigned j=0;j<length*6;++j) W16(input+2*j,uint16_t(rng()));
-        snapshot(before);
+        Block::save(before);
         auto consumed=run(original_828CA5A8,state);
-        snapshot(expected); restore(before);
+        Block::save(expected); Block::restore(before);
         uint32_t actual;
         assert(pcm::process(state,actual));
         if (actual!=consumed) {
             std::printf("FAIL read cursor %u input=%u start=%u written=%u got=%u expected=%u\n",n,length,cursor,written,actual,consumed);
             std::exit(2);
         }
-        equal(expected,n);
+        Block::expect(expected,n);
     }
     W32(state+44,0x3f000000);
     uint32_t count=0;
-    snapshot(before); assert(!pcm::process(state,count)); equal(before,999);
+    Block::save(before); assert(!pcm::process(state,count)); Block::expect(before,999);
     std::puts("PASS PCM16: 2048 exact 6-channel packets, 1024/256 boundaries, short reads, fades, history and cursors");
 }
 void rotatePacket(uint32_t record) {
@@ -412,6 +368,11 @@ void compareStream() {
         return 0;
     };
     auto loop=[](uint32_t,uint32_t,uint32_t){std::abort();};
+    // Queue two packets one after the other, each with its own samples.
+    auto link=[&](uint32_t record, uint32_t samples) {
+        const bool front=record==item;
+        W32(record+8,samples); W32(record+40,front?item+128+40:head); W32(record+44,front?head:item+40);
+    };
     std::mt19937 rng(168);
     State before, expected;
     for(unsigned n=0;n<512;++n) {
@@ -421,9 +382,7 @@ void compareStream() {
         W32(effect+16,vt); W32(vt+92,callback);
         W32(head,item+40); W32(head+4,item+128+40); W32(head+8,40);
         for(auto record:{item,item+128}) {
-            W32(record+8,input); W32(record+32,1024);
-            W32(record+40,record==item?item+128+40:head);
-            W32(record+44,record==item?head:item+40);
+            link(record,input); W32(record+32,1024);
         }
         W8(effect+56,6); W8(effect+172,9);
         unsigned cursor=n<256?(n%4)*256:rng()%1024;
@@ -433,15 +392,15 @@ void compareStream() {
         W32(state+36,std::bit_cast<uint32_t>(n<256?1.f:float(rng()%157)/156.f));
         W32(state+40,std::bit_cast<uint32_t>(n<256?1.f:float(rng()%120)/121.f));
         W32(state+44,0x3f800000); W32(state+76,0x828daff8);
-        snapshot(before); calls.clear(); W32(0x8307ddb0,0);
+        Block::save(before); calls.clear(); W32(0x8307ddb0,0);
         assert(!run(original_828B9D28,effect,0,dst));
         auto trace=calls; assert(R32(0x8307ddb0)==1);
-        snapshot(expected); restore(before); calls.clear(); W32(0x8307ddb0,0);
+        Block::save(expected); Block::restore(before); calls.clear(); W32(0x8307ddb0,0);
         assert(pcm::stream(effect,dst,pcr,invoke,loop));
-        equal(expected,n); assert(calls==trace && R32(0x8307ddb0)==1);
+        Block::expect(expected,n); assert(calls==trace && R32(0x8307ddb0)==1);
     }
     W8(effect+172,11);
-    snapshot(before); assert(!pcm::stream(effect,dst,pcr,invoke,loop)); equal(before,512);
+    Block::save(before); assert(!pcm::stream(effect,dst,pcr,invoke,loop)); Block::expect(before,512);
     std::puts("PASS PCM voice: 512 streaming calls, callbacks, block handoff, restart positions, output and progress");
     // Recycle two different synthetic source packets for 1,048,576 frames
     // without resetting history. Compare each handoff, frame and cursor.
@@ -450,9 +409,7 @@ void compareStream() {
     W32(state+48,0); W32(state+36,0x3f800000);
     for (auto record:{item,item+128}) {
         auto source = record==item ? input : first+0x9000;
-        W32(record+8,source); W32(record+28,0); W8(record+117,0);
-        W32(record+40,record==item?item+128+40:head);
-        W32(record+44,record==item?head:item+40);
+        link(record,source); W32(record+28,0); W8(record+117,0);
         for(unsigned j=0;j<1024*6;++j) W16(source+2*j,uint16_t(rng()));
     }
     lookup[(callback-0x82110000)/4]=[](PPCContext& c,uint8_t*) {
@@ -468,11 +425,11 @@ void compareStream() {
     for (unsigned n=0;n<4096;++n) {
         const float volume=n%17 ? 1.f : .37f;
         W32(state+40,std::bit_cast<uint32_t>(volume));
-        snapshot(before); calls.clear();
+        Block::save(before); calls.clear();
         assert(run(original_828B9D28,effect,0,dst)==0);
         auto trace=calls;
-        snapshot(expected); restore(before); calls.clear();
-        assert(pcm::stream(effect,dst,pcr,recycle,loop)); equal(expected,n);
+        Block::save(expected); Block::restore(before); calls.clear();
+        assert(pcm::stream(effect,dst,pcr,recycle,loop)); Block::expect(expected,n);
         assert(calls==trace && R32(state+28)==256);
         transitions+=unsigned(calls.size());
     }
@@ -488,10 +445,10 @@ void compareStream() {
     for (unsigned n=0;n<8192;++n) {
         uint32_t feed=input+(n%4)*256*12;
         for(unsigned j=0;j<256*6;++j) W16(feed+2*j,uint16_t(rng()));
-        snapshot(before); calls.clear();
+        Block::save(before); calls.clear();
         assert(!run(original_828B9D28,effect,0,dst) && calls.empty());
-        snapshot(expected); restore(before);
-        assert(pcm::stream(effect,dst,pcr,recycle,loop)); equal(expected,n);
+        Block::save(expected); Block::restore(before);
+        assert(pcm::stream(effect,dst,pcr,recycle,loop)); Block::expect(expected,n);
         assert(calls.empty() && R32(state+28)==256 && R32(item+16)==UINT32_MAX);
         assert(R32(effect+120)==((n+1)*256)%1024);
         if (!R32(effect+120)) ++wraps;
@@ -526,13 +483,13 @@ void compareDirect() {
             W8(data+j*12,uint8_t(j/6)); W8(data+j*12+1,uint8_t(j%6));
             W32(data+j*12+8,std::bit_cast<uint32_t>(float(rng()%44)/53.f));
         }
-        snapshot(before);
+        Block::save(before);
         std::array<uint8_t,56> stats{};
         for(unsigned pass=0;pass<2;++pass) {
             // Alternate order. Timing excludes test data preparation and
             // byte comparisons. This covers one voice, not total game FPS.
             const bool native=(n+pass)%2;
-            restore(before);
+            Block::restore(before);
             std::memset(g_base+0x8307dd98u,0,56);
             const auto start=std::chrono::steady_clock::now();
             if (native) {
@@ -546,11 +503,11 @@ void compareDirect() {
             auto duration=std::chrono::steady_clock::now()-start;
             (native?nativeUs:originalUs)[n]=std::chrono::duration<double,std::micro>(duration).count();
             if (!pass) {
-                snapshot(expected);
+                Block::save(expected);
                 std::memcpy(stats.data(),g_base+0x8307dd98u,56);
             } else {
                 assert(!std::memcmp(stats.data(),g_base+0x8307dd98u,56));
-                equal(expected,n);
+                Block::expect(expected,n);
             }
         }
     }
@@ -562,18 +519,16 @@ void compareDirect() {
     assert(!publishCounters());
     W32(first+0x2000+16,0);
     uint32_t result=1;
-    snapshot(before); assert(!directVoice(owner,voice,pcr,unexpected,loop,result)); equal(before,998);
+    Block::save(before); assert(!directVoice(owner,voice,pcr,unexpected,loop,result)); Block::expect(before,998);
     W32(first+0x2000+16,UINT32_MAX);
     W32(voice+44,1);
-    snapshot(before); assert(!directVoice(owner,voice,pcr,unexpected,loop,result)); equal(before,999);
+    Block::save(before); assert(!directVoice(owner,voice,pcr,unexpected,loop,result)); Block::expect(before,999);
     std::puts("PASS direct voice and counters: 1024 calls, full ring -> matrix -> master, no guest callback");
 }
 int main() {
     std::setvbuf(stdout,nullptr,_IONBF,0);
-    g_base=static_cast<uint8_t*>(VirtualAlloc(nullptr,0x100000000ull,MEM_RESERVE,PAGE_NOACCESS));
-    assert(g_base);
-    for(auto at:{0x10000u,0x20000u,0x30000u,0x82000000u,0x82040000u,0x82050000u,0x82080000u,0x82090000u,0x82e40000u,0x83070000u,0x83100000u})
-        assert(VirtualAlloc(g_base+at,65536,MEM_COMMIT,PAGE_READWRITE));
+    g_base=reserveGuest(0x100000000ull,{{0x10000u,0x30000u},{0x82000000u},{0x82040000u,0x20000u},{0x82080000u,0x20000u},
+                                        {0x82e40000u},{0x83070000u},{0x83100000u}});
     // TITLE CONSTANTS
     install();
     compareRoutes(); compareLists(); compareMaster(); compareGraph(); compareEffects(); comparePcm(); compareStream(); compareDirect();

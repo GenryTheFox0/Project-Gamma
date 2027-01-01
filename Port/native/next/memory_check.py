@@ -1,10 +1,6 @@
 """Compare existing linked services and memory_objects in two private processes."""
-from pathlib import Path
 import hashlib
-import json
-import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from next.memory_objects import adapt
 from source_edit import one, part as slice_code, source
 from test_bench import NATIVE, adapter_flags, include, low_priority, overlay, scratch
@@ -19,11 +15,7 @@ def linked_services():
 def probe(work, flags, name, code, **options):
     """Run a test program. Return its JSON report and the trace it wrote."""
     exe = work.build(name, flags, work.put(name + '.cpp', code))
-    report = json.loads(work.run([exe], quiet=True, **options))
-    values = (work / 'memory_values.bin').read_bytes()
-    if len(values) != report['samples'] * 4:
-        raise RuntimeError('Incomplete trace of ' + name)
-    return values, report
+    return work.trace([exe], **options)
 
 
 def service_test(jobs):

@@ -15,8 +15,8 @@ The installed XDK symbol sets 84933976 and C15CD8D3 agree on the layout
 of XAUDIODRVPERFCOUNTER for ordinal 509, selector 0 at 828B39C0. Only
 the derived ABI and real Windows measurements enter the executable.
 
-Run audit/check_mixer_pc.py for differential tests against local title
-functions, then audit/check_mixer_perf.py for bounds and concurrency.
+Run python -m audit.check_mixer_pc for differential tests against local title
+functions, then python -m audit.check_mixer_perf for bounds and concurrency.
 """
 
 

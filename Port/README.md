@@ -99,10 +99,12 @@ The **\*_test.py** and **\*_check.py** scripts in **native** and **native/next**
 . .\tools\DevEnv.ps1
 $env:GAMMA_EDITION='europe'
 $env:GAMMA_TEST_DATA='D:\GammaTestData'
-& $gammaPython -B native/next/graphics_test.py --syntax
+Set-Location native
+& $gammaPython -B -m next.graphics_test --syntax
 ~~~
 
-- **native/test_bench.py** holds the shared paths, compiler flags and temporary folders. **native/test_bench_test.py** and **native/gamma_edition_test.py** need no compiler and no game file. GitHub runs them with the snapshot and SDK checks (**.github/workflows/port-checks.yml**).
+- Run every test as a module from **native**, for example **next.graphics_test** or **audit.check_mixer_pc**.
+- **native/test_bench.py** holds the shared paths, compiler flags and temporary folders. The **test_\*.hpp** headers beside it hold the shared C++ stand-ins for the guest memory, kernel exports and device. **native/test_bench_test.py** and **native/gamma_edition_test.py** need no compiler and no game file. GitHub runs them with the snapshot and SDK checks (**.github/workflows/port-checks.yml**).
 - Some tests need private game files, which are never part of the repository. They are read from **GAMMA_TEST_DATA**, or from **Port/QA** if it is unset: **StaticCity/assets/data/xenon** (the disc folder with index.ind), **Awards/Gamma-PC.gdat** (the data package of a USA installation) and **Awards/catalogue.xdbf** (the award catalogue, which the ReadAwards.exe built by **native/audit/inspect_awards.py** exports).
 - **city_fix_test.py**, **doors_test.py** and **native_entries_test.py** need the USA files. **distance_test.py** needs the module xbox_dataset_slots, which is not in the repository. **hardware_tiles.py** needs the private icon native/assets/Gamma.ico. Copy it from Gamma/Assets in an installed game.
 

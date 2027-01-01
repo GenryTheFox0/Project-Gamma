@@ -1,13 +1,7 @@
 // Compare the previous layout and compact PC table for every aligned
 // address in the supported image, plus invalid keys and indirect jumps.
 #include "cpu/ppc_ops.h"
-#include <cassert>
-#include <cstdio>
-#include <vector>
-#include <chrono>
-#include <array>
-#include <algorithm>
-#include <cstdint>
+#include "test_headers.hpp"
 #include "native_entries.hpp"
 #include "native_entries.inc"
 namespace {

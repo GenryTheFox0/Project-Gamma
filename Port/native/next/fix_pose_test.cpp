@@ -1,14 +1,4 @@
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#include "cpu/ppc_ops.h"
-#include <cassert>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <fcntl.h>
-#include <initializer_list>
-#include <io.h>
+#include "next/test_soldier_scene.hpp"
 
 // INCLUDE GUARDS
 
@@ -17,26 +7,10 @@
 // pickup routines, animation tree lookup, driver registration / removal,
 // channel creation and blend evaluation come from the title.
 namespace {
-constexpr unsigned first = 0x10000, event = 0x10100, chain = 0x10200, owner = 0x10300;
-constexpr unsigned actor = 0x11000, render = 0x12000, vtable = 0x12100, comp = 0x13000;
-constexpr unsigned rig = 0x14000, manager = 0x15000, mainNode = 0x16000, clipNode = 0x16100;
-constexpr unsigned mainTrack = 0x16200, clip = 0x16300, driver = 0x16400, driverNode = 0x16500;
+constexpr unsigned driver = 0x16400, driverNode = 0x16500;
 constexpr unsigned mainKey = 0x7ffff800, clipKey = 0x29, soldier = 0x820384e8, other = 0x82038400;
 constexpr unsigned frames = 0x82e2c804, stack = 0x1ff00;
 unsigned starts{}, ends{}, complete{}, notify{}, callbacks{};
-struct View {
-    uint8_t* p = static_cast<uint8_t*>(VirtualAlloc(nullptr, 0x84000000u, MEM_RESERVE, PAGE_NOACCESS));
-    View() {
-        assert(p);
-        for (auto tag : {first, 0x82000000u, 0x82030000u, 0x82050000u, 0x82070000u,
-                         0x82e20000u, 0x82e60000u, 0x82e70000u})
-            assert(VirtualAlloc(p+tag, 65536, MEM_COMMIT, PAGE_READWRITE) == p+tag);
-        ppc_st32(p+soldier+184, 0x810);
-        ppc_st32(p+other+184, 0x810);
-    }
-    ~View() { assert(VirtualFree(p, 0, MEM_RELEASE)); }
-};
-
 // Two small ordered maps, each with a list at +0 and tree root at +4.
 void change(uint8_t* p, unsigned map, unsigned key, unsigned value) {
     assert(map == manager+48 || map == manager+56);
@@ -54,16 +28,11 @@ void change(uint8_t* p, unsigned map, unsigned key, unsigned value) {
     ppc_st32(p+map+4, root);
 }
 void prepare(uint8_t* p, unsigned hp, unsigned flags, unsigned ready, unsigned vt = soldier) {
-    std::memset(p+first, 0, 65536);
+    placeActor(p, hp, flags, ready);
     auto word = [&](unsigned a, unsigned v) { ppc_st32(p+a, v); };
-    word(event, chain); word(chain, owner); word(owner+20, actor);
-    word(actor, vt); word(actor+1216, hp); word(actor+192, 0xffffffffu);
-    word(actor+396, comp); word(comp+44, ready); word(comp+4, rig); word(rig+32, manager);
-    word(actor+340, render); word(render, vtable); word(vtable+80, 0x800);
+    word(actor, vt); word(actor+192, 0xffffffffu);
     word(actor+1020, 0x18000); word(actor+376, clipKey);
-    p[actor+976] = uint8_t(flags);
     p[rig] = p[manager+85] = 1;
-    ppc_stf32(p+actor+84, 3.125);
     ppc_stf32(p+manager+68, 1);
     ppc_stf32(p+frames, 1.0 / 60);
     word(clip+72, clipKey); word(clip+144, 0xffffffffu); word(clip+168, 0x18000u);
@@ -123,40 +92,16 @@ PPC_FUNC(sub_826B16D8) {
     change(base, ctx.r[3], clipKey, 0);
     change(base, ctx.r[3], mainKey, 0);
 }
-PPC_FUNC(local_sub_826C3B50) {
-    assert(ctx.r[3] == rig+60 && ctx.r[4] == driver && !ppc_ld32(base+rig+60));
-    ctx.r[3] = 0;
-}
-PPC_FUNC(sub_826C3828) {
-    assert(ctx.r[3] == rig+60 && ctx.r[4] == driver);
-    ppc_st32(base+rig+60, driverNode);
-    ppc_st32(base+driverNode, driver);
-}
-PPC_FUNC(sub_826C3760) {
-    assert(ctx.r[3] == rig+60 && ctx.r[4] == driverNode);
-    ppc_st32(base+rig+60, 0);
-}
+// The driver list of the rig holds at most one entry.
+void expectLink(const PPCContext& ctx, unsigned value) { assert(ctx.r[3] == rig+60 && ctx.r[4] == value); }
+PPC_FUNC(local_sub_826C3B50) { expectLink(ctx, driver); assert(!ppc_ld32(base+rig+60)); ctx.r[3] = 0; }
+PPC_FUNC(sub_826C3828) { expectLink(ctx, driver); ppc_st32(base+rig+60, driverNode); ppc_st32(base+driverNode, driver); }
+PPC_FUNC(sub_826C3760) { expectLink(ctx, driverNode); ppc_st32(base+rig+60, 0); }
 PPC_FUNC(sub_825F6560) { base[ctx.r[3]+210] = 0; }
 PPC_FUNC(sub_825B8038) { ++notify; }
 PPC_FUNC(sub_826B9708) { ctx.r[3] = 0; }
 PPC_FUNC(local_sub_826B46B0) { ctx.r[3] = 1; }
-#define EXTERNAL(name) PPC_FUNC(name) { ++callbacks; }
-EXTERNAL(sub_825BA968) EXTERNAL(sub_825BAA90) EXTERNAL(sub_826FBD70)
-EXTERNAL(sub_826B39B8) EXTERNAL(sub_82621A40) EXTERNAL(sub_825B80A0)
-EXTERNAL(sub_82622278) // World bounds update belongs to the physics engine.
-#define UNREACHED(name) PPC_FUNC(name) { std::fprintf(stderr, "Unexpected " #name "\n"); std::abort(); }
-UNREACHED(sub_825B8550) UNREACHED(sub_825F43A8) UNREACHED(sub_829A29F8)
-UNREACHED(local_sub_829A2C30) UNREACHED(__imp__sub_82608390) UNREACHED(sub_825F0DB0)
-UNREACHED(sub_825F2538) UNREACHED(__imp__sub_825EFE08) UNREACHED(sub_825F1FF8)
-UNREACHED(sub_825F2B40) UNREACHED(sub_826B2720) UNREACHED(__imp__sub_82737FD0)
-UNREACHED(sub_825CBFD0) UNREACHED(__imp__sub_825AF650) UNREACHED(local_sub_825AE888)
-UNREACHED(local_sub_825AE918) UNREACHED(sub_825AE8D8) UNREACHED(sub_825AED10)
-UNREACHED(sub_825B3E20) UNREACHED(sub_825B7318)
-UNREACHED(__imp__sub_825F0418) UNREACHED(__imp__sub_825F23B8)
-UNREACHED(local_sub_825EFE08) UNREACHED(sub_825EFC40) UNREACHED(sub_825EFCB8)
-UNREACHED(sub_826C3910) UNREACHED(local_sub_825EF340) UNREACHED(sub_826BE640)
-UNREACHED(sub_826BE6D0) UNREACHED(sub_826BE770) UNREACHED(sub_829F4F5C)
-UNREACHED(sub_825F64D8)
+// WORLD CALLBACKS
 #define ppc_call(ctx, base, target, lo, size) ppc_icall(ctx, base, target)
 // INCLUDE ROUTINES
 #undef ppc_call
@@ -205,13 +150,15 @@ void verifyBlend(uint8_t* p, unsigned hz) {
     assert(ppc_ld32(p+actor+1216) == 0 && (p[actor+976] & 0x60) == 0x60);
     followBody(p);
 }
+void release(uint8_t* p, unsigned flags, PPCFunc* routine, unsigned arg) {
+    prepare(p, 0, flags, 5);
+    call(routine, p, arg);
+}
 void split(uint8_t* p, unsigned hz) {
-    prepare(p, 0, 0x83, 5);
-    call(old_8249F9C0, p, event);
+    release(p, 0x83, old_8249F9C0, event);
     assert(!ppc_ld32(p+manager+56) && !active(p) && !p[clip+210]);
     assert(starts == 0 && complete == 1 && notify == 1);
-    prepare(p, 0, 0x83, 5);
-    call(sub_8249F9C0, p, event);
+    release(p, 0x83, sub_8249F9C0, event);
     assert(p[clip+210] && ppc_ldf32(p+clip+100) == 1 && ppc_ldf32(p+clip+120) == 0);
     assert(ppc_ldf32(p+actor+1004) == 3.125);
     call(sub_8249F8D0, p, event); // late Start
@@ -224,8 +171,7 @@ void split(uint8_t* p, unsigned hz) {
 }
 void pickup(uint8_t* p, PPCFunc* before, PPCFunc* after, unsigned hz) {
     for (auto routine : {before, after}) {
-        prepare(p, 0, 0x82, 5);
-        call(sub_8249F8D0, p, event);
+        release(p, 0x82, sub_8249F8D0, event);
         assert(active(p) && starts == 1);
         call(routine, p, actor+932);
         assert(!ppc_ld32(p+manager+56) && !ppc_ld32(p+manager+52));
@@ -245,17 +191,26 @@ void pickup(uint8_t* p, PPCFunc* before, PPCFunc* after, unsigned hz) {
     }
 }
 void stale(uint8_t* p, unsigned hz) {
-    prepare(p, 0, 0xa2, 5);
-    call(old_8249FC58, p, actor);
+    release(p, 0xa2, old_8249FC58, actor);
     for (unsigned i=0; i<hz; ++i) step(p, hz);
     assert(!active(p) && !ppc_ld32(p+manager+56));
-    prepare(p, 0, 0xa2, 5);
-    call(sub_8249FC58, p, actor);
+    release(p, 0xa2, sub_8249FC58, actor);
     assert(starts == 1 && complete == 1);
     verifyBlend(p, hz);
     std::printf("PASS %u Hz two interrupted pickups and stale Started bit, one driver per released actor\n", hz);
 }
+// Call both versions on the same memory and compare the registers and all 64 KiB.
+template<class Between> void same(uint8_t* left, uint8_t* right, PPCFunc* before, PPCFunc* after, unsigned arg,
+                                  Between between) {
+    std::memcpy(right+first, left+first, 65536);
+    const auto expected = call(before, left, arg);
+    between();
+    const auto actual = call(after, right, arg);
+    assert(!std::memcmp(&expected, &actual, sizeof(expected)));
+    assert(!std::memcmp(left+first, right+first, 65536));
+}
 void unchanged(uint8_t* left, uint8_t* right) {
+    const auto keep = [] {};
     struct Pair { PPCFunc *old, *updated; unsigned arg; };
     Pair pairs[] = {{old_8249FC58, sub_8249FC58, actor}, {old_8249F9C0, sub_8249F9C0, event},
                     {old_824A0DF8, sub_824A0DF8, actor+932}, {old_8243A4D8, sub_8243A4D8, actor+932}};
@@ -268,14 +223,12 @@ void unchanged(uint8_t* left, uint8_t* right) {
                         if (!hp && vt == soldier && (ready&1) && (flags&0x80) &&
                             !(flags&0x18) && pair.arg != actor+932) continue;
                         prepare(left, hp, flags, ready, vt);
-                        std::memcpy(right+first, left+first, 65536);
-                        auto a = call(pair.old, left, pair.arg);
-                        const unsigned nc = callbacks, ns = starts, nf = complete, nn = notify;
-                        callbacks = starts = complete = notify = 0;
-                        auto b = call(pair.updated, right, pair.arg);
-                        assert(callbacks == nc && starts == ns && complete == nf && notify == nn);
-                        assert(!std::memcmp(&a, &b, sizeof(a)));
-                        assert(!std::memcmp(left+first, right+first, 65536));
+                        std::array<unsigned, 4> counts{};
+                        same(left, right, pair.old, pair.updated, pair.arg, [&] {
+                            counts = {callbacks, starts, complete, notify};
+                            callbacks = starts = complete = notify = 0;
+                        });
+                        assert((counts == std::array{callbacks, starts, complete, notify}));
                         assert(ppc_ld32(right+actor+1216) == hp);
                         ++tests;
                     }
@@ -283,14 +236,9 @@ void unchanged(uint8_t* left, uint8_t* right) {
     // after Start. Include even a same-tick dispatch, plus longer gaps.
     for (unsigned hz : {30u, 60u, 120u}) {
         for (unsigned gap=0; gap<=20; ++gap) {
-            prepare(left, 0, 0x83, 5);
-            call(sub_8249F8D0, left, event);
+            release(left, 0x83, sub_8249F8D0, event);
             for (unsigned i=0; i<gap; ++i) step(left, hz);
-            std::memcpy(right+first, left+first, 65536);
-            auto a = call(old_8249F9C0, left, event);
-            auto b = call(sub_8249F9C0, right, event);
-            assert(!std::memcmp(&a, &b, sizeof(a)));
-            assert(!std::memcmp(left+first, right+first, 65536));
+            same(left, right, old_8249F9C0, sub_8249F9C0, event, keep);
             assert(starts == 1 && complete == 2 && active(right));
             for (unsigned i=0; i<hz; ++i) step(right, hz);
             assert(ppc_ldf32(right+mainTrack+100) == 1);
@@ -309,11 +257,7 @@ void unchanged(uint8_t* left, uint8_t* right) {
         case 4: ppc_st32(left+rig+60, driverNode); break;
         case 5: ppc_st32(left+rig+32, 0); break;
         }
-        std::memcpy(right+first, left+first, 65536);
-        auto a = call(old_8249FC58, left, actor);
-        auto b = call(sub_8249FC58, right, actor);
-        assert(!std::memcmp(&a, &b, sizeof(a)));
-        assert(!std::memcmp(left+first, right+first, 65536));
+        same(left, right, old_8249FC58, sub_8249FC58, actor, keep);
         assert(starts == 0);
         ++tests;
     }
@@ -321,19 +265,10 @@ void unchanged(uint8_t* left, uint8_t* right) {
     // do nothing, regardless of controller weight or the current frame.
     for (auto flags : {0x80, 0x81, 0x82, 0x83}) {
         prepare(left, 0, flags, 5);
-        std::memcpy(right+first, left+first, 65536);
-        auto oldCall = call(old_8249FC58, left, actor);
-        starts = complete = notify = 0;
-        auto newCall = call(sub_8249FC58, right, actor);
-        assert(!std::memcmp(&oldCall, &newCall, sizeof(oldCall)));
-        assert(!std::memcmp(left+first, right+first, 65536));
+        same(left, right, old_8249FC58, sub_8249FC58, actor, [] { starts = complete = notify = 0; });
         ++tests;
         for (int i=0; i<10; ++i) {
-            std::memcpy(right+first, left+first, 65536);
-            auto a = call(old_8249FC58, left, actor);
-            auto b = call(sub_8249FC58, right, actor);
-            assert(!std::memcmp(&a, &b, sizeof(a)));
-            assert(!std::memcmp(left+first, right+first, 65536));
+            same(left, right, old_8249FC58, sub_8249FC58, actor, keep);
             assert(starts == 1 && complete == 1 && active(left));
             step(left, 60);
             ++tests;
@@ -345,7 +280,11 @@ void unchanged(uint8_t* left, uint8_t* right) {
 
 int main() {
     _setmode(_fileno(stdin), _O_BINARY);
-    View left, right;
+    const std::initializer_list<GuestRange> pages{{first}, {0x82000000u}, {0x82030000u}, {0x82050000u}, {0x82070000u},
+                                                 {0x82e20000u}, {0x82e60000u}, {0x82e70000u}};
+    View left(pages), right(pages);
+    for (auto* view : {&left, &right})
+        for (auto table : {soldier, other}) ppc_st32(view->p+table+184, 0x810);
     unsigned addr, value, count = 0;
     while (std::fread(&addr, 4, 1, stdin)) {
         assert(std::fread(&value, 4, 1, stdin) == 1);

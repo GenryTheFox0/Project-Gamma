@@ -3,12 +3,10 @@ Writes no game state. Intended for offline camera and projection review.
 """
 from pathlib import Path
 import struct
-import sys
 import re
 from collections import defaultdict
 from functools import lru_cache
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from test_bench import GENERATED, TitleData
 
 TITLE=TitleData()

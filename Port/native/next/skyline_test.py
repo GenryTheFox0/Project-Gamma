@@ -1,19 +1,15 @@
 """Verify the skyline overlay and its actual D3D12 shaders outside the game.
 
-python -B next/skyline_test.py --baseline <candidate out> --work <private folder>
+python -B -m next.skyline_test --baseline <candidate out> --work <private folder>
 """
-from pathlib import Path
-import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from next import skyline
 from source_edit import one, source
-from test_bench import NATIVE, ROOT, adapter_flags, overlay_arguments, private_work
+from test_bench import NATIVE, ROOT, adapter_flags, overlay_arguments, overlay_session
 
 
 def main():
-    args = overlay_arguments(__doc__).parse_args()
-    out, work = private_work(args.baseline, args.work)
+    _, out, work = overlay_session(overlay_arguments(__doc__))
     jobs = {'gpu/d3d12': out/'next_display.cpp'}
     skyline.adapt(NATIVE, ROOT, jobs, source, work.put, one)
     overlay = jobs['gpu/d3d12']

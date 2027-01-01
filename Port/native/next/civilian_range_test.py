@@ -1,10 +1,9 @@
 """Offline stock/candidate pedestrian gates. The checker never opens a game or save."""
-import hashlib, json, sys
-sys.dont_write_bytecode = True
-from camera_hook_inspect import DATA, dest, number, ranges, word
-from civilian_range import adapt
+import hashlib, json
+from next.camera_hook_inspect import DATA, dest, number, ranges, word
+from next.civilian_range import adapt
 from source_edit import digest, one, part as between, source
-from test_bench import NATIVE, ROOT, TITLE_PACK, adapter_flags, overlay_arguments, private_work
+from test_bench import NATIVE, ROOT, TITLE_PACK, adapter_flags, overlay_arguments, overlay_session
 
 def crosscheck():
     assert hashlib.sha256(DATA).hexdigest()==source(NATIVE/'pcdata.sha256').strip()
@@ -16,8 +15,7 @@ def crosscheck():
 def main():
     parser=overlay_arguments(__doc__)
     parser.add_argument('--syntax-only',action='store_true')
-    args=parser.parse_args()
-    d,work=private_work(args.baseline,args.work)
+    args,d,work=overlay_session(parser)
     crosscheck()
     jobs={f'ppc{i}':d/f'data_pc_unit_{i}.cpp' for i in (5,12)}
     jobs['+settings']=d/'city_fix_settings.cpp'
@@ -59,8 +57,7 @@ def harness(old, new):
         s+=between(markers,'// 823245C4 ','loc_82324634:')
         s+='loc_82324634: return true;\nloc_82324678:return false;\n}\n}\n'
         return s
-    lines=['#define NOMINMAX','#define WIN32_LEAN_AND_MEAN','#include <windows.h>',
-           '#include <cassert>','#include <cstdio>','#include "cpu/ppc_ops.h"']
+    lines=['#include "test_headers.hpp"','#include "cpu/ppc_ops.h"']
     lines+=[source(NATIVE/'next/city_fix_options.inc'),
             between(new['ppc5'],'namespace gamma_city::pedestrians {','\n}')+'\n}',
             new['+settings'][len(old['+settings']):],gates(old,'stock'),gates(new,'candidate')]
@@ -69,10 +66,7 @@ def harness(old, new):
     lines.append(r"""
 int main(int argc, char** argv){
     assert(argc==2);
-    auto* base=static_cast<uint8_t*>(VirtualAlloc(nullptr,1ull<<32,MEM_RESERVE,PAGE_NOACCESS));
-    assert(base);
-    assert(VirtualAlloc(base+0x10000,0x30000,MEM_COMMIT,PAGE_READWRITE));
-    assert(VirtualAlloc(base+0x82000000u,0x100000,MEM_COMMIT,PAGE_READWRITE));
+    auto* base=reserveGuest(1ull<<32,{{0x10000,0x30000},{0x82000000u,0x100000}});
     auto* f=std::fopen(argv[1],"rb"); assert(f);
 """ + f'assert(!std::fseek(f,{offset},SEEK_SET));assert(std::fread(base+{address}u,1,{end-address},f)=={end-address});' + r"""
     std::fclose(f);

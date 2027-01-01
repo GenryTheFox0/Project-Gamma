@@ -147,18 +147,51 @@ class Scratch:
         self.run(adapter_flags(key) + ['-fsyntax-only', file])
         print('PASS syntax', key, flush=True)
 
+    def check_changed(self, before, jobs):
+        """Check the syntax of every overlay that an adapter replaced or added."""
+        for key, file in jobs.items():
+            if before.get(key) != file:
+                self.check_syntax(key, file)
+
     def build(self, name, flags, *inputs, code=None):
         """Compile and link a test program. Code is passed on standard input."""
         exe = self.folder / (name + '.exe')
-        self.run([*flags, '-UNDEBUG', *inputs, *(('-x', 'c++', '-') if code is not None else ()), *LINK, '-o', exe],
+        self.run([*flags, '-UNDEBUG', *include(NATIVE), *inputs, *(('-x', 'c++', '-') if code is not None else ()), *LINK, '-o', exe],
                  input=code)
         return exe
+
+    def trace(self, command, **options):
+        """Run a program that calls writeTrace. Return the trace and the JSON report it printed."""
+        report = json.loads(self.run(command, quiet=True, **options))
+        values = (self / 'memory_values.bin').read_bytes()
+        if len(values) != report['samples'] * 4:
+            raise RuntimeError(f'Incomplete trace of {command[0]}')
+        return values, report
 
 
 @contextmanager
 def scratch(prefix, folder=None):
     with tempfile.TemporaryDirectory(prefix=prefix, dir=folder) as name:
         yield Scratch(name)
+
+
+def run_with_dispatch(code):
+    """Build and run a test against the title's function table."""
+    with scratch('gamma-dispatch-') as work:
+        work.run([work.build('test', unit_flags('cpu/dispatch'), code=code)], timeout=30)
+
+
+def syntax_requested(description):
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument('--syntax', action='store_true', help='also check the syntax of the changed overlays')
+    return parser.parse_args().syntax
+
+
+def candidate_arguments(description):
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument('--temp', type=Path, help='parent of the temporary test folder')
+    parser.add_argument('--candidate', type=Path, help='folder with the overlays of a player build')
+    return parser
 
 
 def overlay_arguments(description):
@@ -177,6 +210,12 @@ def private_work(baseline, work):
         raise ValueError('Use a separate private folder for --work')
     work.mkdir(parents=True, exist_ok=True)
     return baseline, Scratch(work)
+
+
+def overlay_session(parser):
+    """Read the arguments of an overlay test. Return them, the overlay folder and the private work folder."""
+    args = parser.parse_args()
+    return args, *private_work(args.baseline, args.work)
 
 
 # Title code ----------------------------------------------------------------------------------------------------------
@@ -204,6 +243,17 @@ def title_body(unit, address, local=False):
     return unit[unit.rindex('#define PPC_SPILL', 0, at):end] + '\n'
 
 
+def refused(*names):
+    """Return stubs of title functions that the tested code must not reach."""
+    return ''.join(f'PPC_FUNC({name}) {{ std::fprintf(stderr, "Unexpected {name}\\n"); std::abort(); }}\n'
+                   for name in names)
+
+
+def routine_table(addresses, prefix='sub_'):
+    """Return the C++ rows that pair each title address with its compiled routine."""
+    return ','.join(f'{{0x{address}u,{prefix}{address}}}' for address in addresses.split())
+
+
 def reference_functions(selection, prefix):
     """Rename title functions, so they can be linked beside their replacements."""
     from vmx128 import correct
@@ -220,6 +270,22 @@ def reference_functions(selection, prefix):
 
 
 # Title data ----------------------------------------------------------------------------------------------------------
+
+def asset_index(bank):
+    """Yield the group, key, offset, size and kind of every record in a disc's archives."""
+    index = private_input(bank / 'index.ind').read_bytes()
+    groups = struct.unpack_from('>53I', index, 4)
+    for i in range(0, 52, 2):
+        name_at, start, end = groups[i:i+3]
+        name = index[name_at:start].split(b'\0')[0].decode('ascii')
+        count = abs(struct.unpack_from('>i', index, start)[0])
+        records = start + 4 + 4*count
+        if records + 12*count > end:
+            raise ValueError('Bad asset index')
+        for j in range(count):
+            key, = struct.unpack_from('>I', index, start + 4 + 4*j)
+            yield name, key, *struct.unpack_from('>III', index, records + 12*j)
+
 
 class TitleData:
     """The data package of the USA title: jump targets and memory ranges. Nothing is extracted to disk."""

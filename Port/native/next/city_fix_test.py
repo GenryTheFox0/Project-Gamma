@@ -1,21 +1,17 @@
 """Exercise the actual city overlays on a private PC test build, offline.
-python -B next/city_fix_test.py --baseline <Next overlay directory> --work <private test directory> --syntax
+python -B -m next.city_fix_test --baseline <Next overlay directory> --work <private test directory> --syntax
 """
-from pathlib import Path
 import json
-import sys
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from next import city_fix,distance_lod
 from source_edit import digest,one,part,source
-from test_bench import (NATIVE,QA,adapter_flags,find_unit,overlay_arguments,private_input,private_work)
+from test_bench import (NATIVE,QA,adapter_flags,find_unit,overlay_arguments,overlay_session,private_input)
 
 
 def main():
     parser=overlay_arguments(__doc__)
     parser.add_argument('--datasets',action='store_true',help='Cross-check the five decoded members in the two DATASETS archives')
-    args=parser.parse_args()
+    args,d,work=overlay_session(parser)
     n=NATIVE
-    d,work=private_work(args.baseline,args.work)
     jobs={'+settings':n/'coop/settings.cpp','+menu':n/'ui/menu.cpp','kernel/files':d/'api_kernel_files.cpp'}
     for i in [7,11,14,38,44,46]:
         jobs['ppc'+str(i)]=find_unit(d,i,'data_pc_unit','linked_unit','desktop_unit','pc_unit')

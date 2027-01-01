@@ -3,12 +3,10 @@ from pathlib import Path
 import re
 import sys
 
-sys.dont_write_bytecode=True
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from next.audio_test import FLAGS, assembled_client, test_code
 from next.audio_formats import adapt
 from source_edit import one, source
-from test_bench import NATIVE, RUNTIME, compiler, low_priority, scratch, title_function, title_unit
+from test_bench import NATIVE, RUNTIME, compiler, low_priority, refused, scratch, title_function, title_unit
 from win_mixer import mixer
 
 
@@ -38,6 +36,7 @@ def units():
     for key,pc,tag in [('ppc56','827A9D88','query'),('ppc57','827AAC40','read')]:
         for variant,data in [('original',original),('native',jobs)]:
             text=one(text,f'// {variant} {tag}', title_function(data[key],pc,f'{variant}_{tag}'))
+    text=one(text,'// unused routines',refused('sub_8278EB80','__imp__sub_8278ED28','sub_8278E3B0','local_sub_82738BA0'))
     return jobs,text
 
 

@@ -1,27 +1,14 @@
 // Standalone test, launched twice by award_store.py in a temporary directory.
 #include "pc_award_store.cpp"
 #include "pc_host_addresses.cpp"
-#include <cassert>
-#include <fstream>
+#include "test_title_image.hpp"
+#include "test_xam_user.hpp"
 
 namespace fs = std::filesystem;
 namespace logx { void Write(Level, const char*, ...) {} }
 namespace kernel {
-uint8_t* g_base = nullptr;
 std::string location;
 const std::string& DataDir() { return location; }
-ExportFn registered[1024]{};
-void RegisterExport(Library library, uint32_t ordinal, ExportFn fn) {
-    assert(library == Library::Xam && ordinal < 1024 && !registered[ordinal]);
-    registered[ordinal] = fn;
-}
-Thread* Current() { static Thread thread; return &thread; }
-ObjectRef ready = std::make_shared<Object>(ObjType::Event);
-ObjectRef FromHandle(uint32_t handle) { return handle == 42 ? ready : nullptr; }
-int32_t SetEvent(Object& event) { return event.signal++; }
-void QueueApc(Thread& thread, uint32_t fn, uint32_t rc, uint32_t length, uint32_t context) {
-    thread.apcs.push_back({fn, rc, length, context});
-}
 void ReportMessage(uint32_t, uint32_t) { assert(false); }
 }
 namespace xam {
@@ -42,17 +29,10 @@ std::string load(const fs::path& file) {
 
 int main(int argc, char** argv) {
     using namespace kernel;
-    constexpr uint32_t spa = 0x8340E180, bytes = 547622, args = 0x10000, list = 0x11000, ov = 0x12000;
-    assert(argc == 2 && mem::Init());
-    uint32_t region = args, span = 0x10000;
-    assert(!mem::AllocateVirtual(region, span, mem::kMemReserve | mem::kMemCommit, PAGE_READWRITE));
-    mem::ReserveImage(0x82000000, 0x14A0000);
-    kernel::g_base = mem::Base();
+    constexpr uint32_t spa = catalogueAddress, bytes = catalogueSize, args = 0x10000, list = 0x11000, ov = 0x12000;
+    assert(argc == 2);
+    mapTitle(args);
     Current()->kthread = 0x14000;
-    gamma_data::active.title_id = 0x534507F1;
-    gamma_data::active.base = 0x82000000;
-    gamma_data::active.length = 0x14A0000;
-    gamma_data::active.resources.push_back({"534507F1", spa, bytes});
     const auto blob = load("catalogue.xdbf");
     assert(blob.size() == bytes);
     const auto restore = [&] { std::memcpy(HostPtr(spa), blob.data(), bytes); };
@@ -93,7 +73,7 @@ int main(int argc, char** argv) {
     assert(score == 1000);
     auto titleWrite = [&](uint32_t award, uint32_t overlapped = 0) {
         PPCFunc* imports[36]{};
-        imports[35] = registered[503];
+        imports[35] = registered[unsigned(Library::Xam)][503];
         PPCContext ctx{};
         ctx.imports = imports;
         ctx.r[1] = 0x1F000;
@@ -112,13 +92,8 @@ int main(int argc, char** argv) {
         for (auto id : ids) {
             W32(list+8*i, user); W32(list+8*i+4, id); ++i;
         }
-        PPCContext ctx{};
-        ctx.r[3] = 0xFB; ctx.r[4] = 0xB0008;
-        if (ordinal == 500 || ordinal == 502) ctx.r[5] = args;
-        else { ctx.r[5] = complete; ctx.r[6] = args; ctx.r[7] = length; }
-        assert(registered[ordinal]);
-        registered[ordinal](ctx, kernel::g_base);
-        return ctx.r[3];
+        if (ordinal == 500 || ordinal == 502) return callExport(Library::Xam, ordinal, {0xFB, 0xB0008, args});
+        return callExport(Library::Xam, ordinal, {0xFB, 0xB0008, complete, args, length});
     };
     if (std::string(argv[1]) == "write") {
         assert(!fs::exists(first) && !en[0].unlocked && xam::TakeUnlocked().empty());

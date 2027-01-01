@@ -9,13 +9,8 @@ import argparse
 import csv
 from datetime import datetime
 import json
-import sys
 
-sys.dont_write_bytecode=True
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from next import dx11pc, legacy_pc, legacy_pc_sm3, legacy_pc9_pack, legacy_pc9_textures
-
-
 from source_edit import digest,one,source
 from test_bench import (GENERATED,LINK,NATIVE as here,ROOT as root,RUNTIME as sdk,Scratch,compiler,include,
                         low_priority)

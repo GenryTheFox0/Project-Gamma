@@ -1,47 +1,24 @@
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#include "cpu/ppc_ops.h"
+#include "next/test_soldier_scene.hpp"
 #include "core/log.h"
-#include <cassert>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <xmmintrin.h>
 
 namespace {
-constexpr unsigned first = 0x10000, event = 0x10100, chain = 0x10200, owner = 0x10300;
-constexpr unsigned actor = 0x11000, render = 0x12000, vtable = 0x12100, comp = 0x13000;
-constexpr unsigned rig = 0x14000, manager = 0x15000, mainNode = 0x16000, clipNode = 0x16100;
-constexpr unsigned mainTrack = 0x16200, clip = 0x16300, result = 0x17000;
+constexpr unsigned result = 0x17000;
 unsigned writes{}, calls{};
 bool sawWeight{}, sawComplete{}, sawDelayed{}, sawReused{}, sawExtent{};
-struct View {
-    uint8_t* p = static_cast<uint8_t*>(VirtualAlloc(nullptr, 0x84000000u, MEM_RESERVE, PAGE_NOACCESS));
-    View() {
-        assert(p);
-        for (auto tag : {first, 0x82000000u, 0x82e68000u})
-            assert(VirtualAlloc(p+tag, 0x10000, MEM_COMMIT, PAGE_READWRITE) == p+tag);
-    }
-    ~View() { assert(VirtualFree(p, 0, MEM_RELEASE)); }
-};
+// Select one animation track under a key and give it full weight.
+void playTrack(uint8_t* p, unsigned node, unsigned track, unsigned key) {
+    ppc_st32(p+node+20, key); ppc_st32(p+node+24, track); ppc_st32(p+track+72, key);
+    p[track+210] = 1;
+    ppc_stf32(p+track+100, 1.0);
+}
 void prepare(uint8_t* p, unsigned hp, unsigned flags, unsigned ready) {
-    std::memset(p+first, 0, 0x10000);
+    placeActor(p, hp, flags, ready);
     auto word = [&](unsigned a, unsigned v) { ppc_st32(p+a, v); };
-    word(event, chain); word(chain, owner); word(owner+20, actor);
-    word(event+12, actor); word(event+4, result);
-    word(actor+1216, hp); word(actor+192, 0x10203040);
-    word(actor+396, comp); word(comp+44, ready); word(comp+4, rig); word(rig+32, manager);
-    word(actor+340, render); word(render, vtable); word(vtable+80, 0x800);
-    p[actor+976] = uint8_t(flags);
+    word(event+12, actor); word(event+4, result); word(actor+192, 0x10203040);
     p[comp+52] = bool(flags & 0x20u);
-    ppc_stf32(p+actor+84, 3.125);
-    word(manager+52, mainNode); word(manager+56, mainNode);
-    word(mainNode, clipNode); word(mainNode+20, 0x7ffff800u); word(mainNode+24, mainTrack);
-    word(mainTrack+72, 0x7ffff800u); p[mainTrack+210] = 1;
-    ppc_stf32(p+mainTrack+100, 1.0);
-    word(actor+376, 0x110u); word(clipNode+20, 0x110u); word(clipNode+24, clip);
-    word(clip+72, 0x110u); p[clip+210] = 1; ppc_stf32(p+clip+100, 1.0);
+    word(manager+52, mainNode); word(manager+56, mainNode); word(mainNode, clipNode); word(actor+376, 0x110u);
+    playTrack(p, mainNode, mainTrack, 0x7ffff800u);
+    playTrack(p, clipNode, clip, 0x110u);
 }
 }
 
@@ -113,7 +90,8 @@ int main(int argc, char** argv) {
     assert(argc == 2);
     const bool enabled = std::atoi(argv[1]) != 0;
     assert(enabled == gamma_soldier::enabled);
-    View left, right;
+    const std::initializer_list<GuestRange> pages{{first}, {0x82000000u}, {0x82e68000u}};
+    View left(pages), right(pages);
     unsigned tests = 0;
     struct Pair { PPCFunc *old, *updated; unsigned argument; };
     Pair functions[] = {{before_82430AC0, after_82430AC0, event},

@@ -1,9 +1,6 @@
 """Independent low-priority address, object, TLS and allocator tests."""
-from pathlib import Path
 import hashlib
-import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from next import host64, memory_objects
 from next.memory_check import linked_services, probe, service_test
 from source_edit import one, part as slice_code, source

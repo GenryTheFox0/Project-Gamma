@@ -100,7 +100,7 @@ int main() {
     constexpr uint32_t output = 0x12000, ov = 0x13000, query = 0x11000;
     auto wrapper = [&](uint32_t user, uint32_t id, uint32_t value, uint32_t asynchronous = 0) {
         PPCFunc* imports[36]{};
-        imports[35] = registered[503];
+        imports[35] = registered[unsigned(Library::Xam)][503];
         PPCContext ctx{};
         ctx.imports = imports; ctx.r[1] = frame; ctx.r[13] = 0x15000;
         ctx.r[3] = user; ctx.r[4] = id; ctx.r[5] = value; ctx.r[6] = asynchronous;
@@ -121,7 +121,7 @@ int main() {
     auto io = [&](uint32_t ordinal, uint32_t message, uint32_t address, uint32_t bytes, uint32_t completion = 0) {
         PPCContext ctx{};
         ctx.r[3] = 0xFB; ctx.r[4] = message; ctx.r[5] = completion; ctx.r[6] = address; ctx.r[7] = bytes;
-        registered[ordinal](ctx, kernel::g_base);
+        registered[unsigned(Library::Xam)][ordinal](ctx, kernel::g_base);
         return uint32_t(ctx.r[3]);
     };
     auto get = [&](uint32_t id, uint32_t value) {

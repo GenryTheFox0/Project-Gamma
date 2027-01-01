@@ -1,24 +1,8 @@
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#include <d3d9.h>
-#include <wrl/client.h>
-#include <cassert>
-#include <cstdio>
-#include <cstdlib>
-#include <fstream>
-#include <vector>
-#include <array>
-#include <set>
+#include "legacy_pc_test.hpp"
 #include "legacy_pc9_texture.hpp"
 #include "legacy_pc9_frame.hpp"
 
-using Microsoft::WRL::ComPtr;
 using gamma_pc9::V;
-static void check(HRESULT hr,const char* expr) {
-    if (FAILED(hr)) { std::fprintf(stderr,"FAIL %s HRESULT=%08lx\n",expr,hr); std::exit(2); }
-}
-#define REQUIRE(expr) check((expr),#expr)
 namespace {
 constexpr unsigned width=32, height=32, clear=0xffdb13eb;
 using Pixels=std::array<uint32_t,width*height>;
@@ -63,9 +47,7 @@ std::array<Vertex,3> vertices() {
     }
     return result;
 }
-struct Material {
-    ComPtr<IDirect3D9> api;
-    ComPtr<IDirect3DDevice9> dev;
+struct Material : Device9 {
     ComPtr<IDirect3DVertexShader9> vs;
     ComPtr<IDirect3DPixelShader9> ps;
     ComPtr<IDirect3DVertexDeclaration9> decl;
@@ -78,16 +60,9 @@ struct Material {
     std::vector<uint8_t> mesh,meshIndices;
     float bounds[6]{};
     V vc[13]{},pc[49]{};
-    HWND hwnd=nullptr;
     void init() {
-        api.Attach(Direct3DCreate9(D3D_SDK_VERSION));assert(api);
-        D3DADAPTER_IDENTIFIER9 ad{};REQUIRE(api->GetAdapterIdentifier(0,0,&ad));
-        hwnd=CreateWindowExW(0,L"STATIC",L"",WS_POPUP,0,0,width,height,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
-        assert(hwnd);
-        D3DPRESENT_PARAMETERS pp{};pp.Windowed=TRUE;pp.SwapEffect=D3DSWAPEFFECT_DISCARD;pp.hDeviceWindow=hwnd;
-        pp.BackBufferWidth=width;pp.BackBufferHeight=height;pp.BackBufferFormat=D3DFMT_X8R8G8B8;
-        REQUIRE(api->CreateDevice(0,D3DDEVTYPE_HAL,hwnd,D3DCREATE_HARDWARE_VERTEXPROCESSING|D3DCREATE_FPU_PRESERVE,&pp,&dev));
-        std::printf("D3D9 hardware %s, 32x32 off-screen, Xbox VS a72bba19f18f8656 / PS a3608ff29f9dbb48\n",ad.Description);
+        open(width,height);
+        std::printf("D3D9 hardware %s, 32x32 off-screen, Xbox VS a72bba19f18f8656 / PS a3608ff29f9dbb48\n",identity.Description);
         REQUIRE(dev->CreateRenderTarget(width,height,D3DFMT_A8R8G8B8,D3DMULTISAMPLE_NONE,0,FALSE,&rt,nullptr));
         REQUIRE(dev->CreateOffscreenPlainSurface(width,height,D3DFMT_A8R8G8B8,D3DPOOL_SYSTEMMEM,&readback,nullptr));
         REQUIRE(dev->SetRenderTarget(0,rt.Get()));
@@ -244,11 +219,7 @@ struct Material {
         if(route) REQUIRE(drawPair(13,14,route>=2,0,route==5?seed+5:route==4?seed+3:route==3?seed+1:0));
         else REQUIRE(dev->DrawPrimitiveUP(D3DPT_TRIANGLELIST,1,data.data(),sizeof(Vertex)));
         REQUIRE(dev->EndScene());
-        REQUIRE(dev->GetRenderTargetData(rt.Get(),readback.Get()));
-        D3DLOCKED_RECT lock{};REQUIRE(readback->LockRect(&lock,nullptr,D3DLOCK_READONLY));
-        Pixels p{};
-        for(unsigned y=0;y<height;++y)std::memcpy(&p[width*y],(char*)lock.pBits+lock.Pitch*y,width*4);
-        REQUIRE(readback->UnlockRect());
+        const auto p=download(rt.Get());
         std::set<uint32_t> colors(p.begin(),p.end());
         std::printf("draw %u changed=%zu colors=%zu center=%08x\n",seed,
                     std::count_if(p.begin(),p.end(),[](auto v){return v!=clear;}),colors.size(),p[p.size()/2+width/2]);
@@ -299,32 +270,28 @@ struct Material {
         std::printf("PASS D3D9 RGBA8 resolve, copy, partial clear, occlusion %u, event, hidden swap-chain present\n",samples);
         REQUIRE(dev->SetDepthStencilSurface(nullptr));REQUIRE(dev->SetRenderTarget(0,rt.Get()));
     }
-    ~Material(){if(hwnd)DestroyWindow(hwnd);}
 };
-}
-int main() {
-    SetPriorityClass(GetCurrentProcess(),IDLE_PRIORITY_CLASS);
-    std::setvbuf(stdout,nullptr,_IONBF,0);
-    Material draw;draw.init();
-    auto a=draw.render(0),b=draw.render(1),c=draw.render(0);
+// Count the pixels whose colour differs between a and b. Return 0 if the repeated draw c does not match a.
+unsigned difference(const char* label,const Pixels& a,const Pixels& b,const Pixels& c){
     unsigned changed=0;
     for(unsigned i=0;i<a.size();++i)changed+=bool((a[i]^b[i])&0xffffff);
-    std::printf("RGB changed %u, repeat identical %d\n",changed,int(a==c));
-    if(a!=c||changed<512||std::count(a.begin(),a.end(),clear)>32)return 3;
+    std::printf("%s: RGB changed %u, repeat identical %d\n",label,changed,int(a==c));
+    return a==c?changed:0;
+}
+}
+int main() {
+    startTest();
+    Material draw;draw.init();
+    auto a=draw.render(0),b=draw.render(1),c=draw.render(0);
+    if(difference("A/B/A",a,b,c)<512||std::count(a.begin(),a.end(),clear)>32)return 3;
     std::puts("PASS D3D9 material: six vertex attributes, seven 2D textures and a cubemap, GPU readback");
     auto indirect=draw.render(0,1),indexed=draw.render(1,2);
     assert(indirect==a&&indexed==b);
     draw.loadTextures();
     auto ta=draw.render(0,3),tb=draw.render(1,3),tc=draw.render(0,3);
-    unsigned delta=0;
-    for(unsigned i=0;i<ta.size();++i)delta+=bool((ta[i]^tb[i])&0xffffff);
-    std::printf("Archive A/B/A: RGB changed %u, repeat identical %d\n",delta,int(ta==tc));
-    if(delta==0||ta!=tc)return 4;
+    if(!difference("Archive A/B/A",ta,tb,tc))return 4;
     auto ga=draw.render(0,4),gb=draw.render(1,4),gc=draw.render(0,4);
-    delta=0;
-    for(unsigned i=0;i<ga.size();++i)delta+=bool((ga[i]^gb[i])&0xffffff);
-    std::printf("Post-filter gamma on/off/on: RGB changed %u, repeat identical %d\n",delta,int(ga==gc));
-    if(delta==0||ga!=gc)return 5;
+    if(!difference("Post-filter gamma on/off/on",ga,gb,gc))return 5;
     auto ma=draw.render(0,5),mb=draw.render(1,5),mc=draw.render(0,5);
     auto count=[](const Pixels& p){return p.size()-std::count(p.begin(),p.end(),clear);};
     std::printf("Archive positions: 817 vertices, 1443 indices, coverage %zu -> %zu -> %zu\n",count(ma),count(mb),count(mc));

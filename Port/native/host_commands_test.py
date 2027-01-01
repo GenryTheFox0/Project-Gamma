@@ -1,11 +1,15 @@
 """Isolated Windows command tests. No game, display, driver, or shared build output."""
 from host_commands import _lock_refresh, _ordered_uploads, _native_batch, _native_setup
 from source_edit import one, part, source
-from test_bench import NATIVE, RUNTIME, compiler, include, overlay, scratch, title_function, title_unit
+from test_bench import NATIVE, RUNTIME, compiler, include, overlay, refused, routine_table, scratch, title_function, title_unit
 
 
 def src(name):
     return source(NATIVE / name)
+
+
+def pairs(addresses):
+    return 'Pair' + routine_table(addresses).replace('},{', '},Pair{')
 
 
 def run_test(code):
@@ -21,14 +25,8 @@ def immediate():
     # Real CopyDraw and playback/ownership code. Substitute the host input
     # pointer and capture the order of the renderer's synchronous Draw calls.
     code = r'''
-#include <algorithm>
-#include <array>
-#include <cassert>
-#include <cstdio>
-#include <bit>
-#include <cstring>
+#include "test_device.hpp"
 #include <deque>
-#include <mutex>
 #include <unordered_map>
 #include "gpu/backend.h"
 #include "gpu/xenos_format.h"
@@ -36,9 +34,6 @@ namespace gpu {
 ''' + part(q, '// State\'s banks', 'const uint8_t* Bank(')
     code += part(q, 'uint32_t SwapIndex32(', '// the 32 byte blocks of mask')
     code += r'''
-}
-namespace hulk::xex6534 {
-struct Services { bool enabled=false; bool Enabled(){return enabled;} } g_host_services;
 }
 namespace d3d {
 constexpr uint32_t kDevRingWrite=48, kDevVerticesEnd=13444;
@@ -136,11 +131,7 @@ def ordered_uploads():
     # Exercise the generated queue's allocation, pending batch and refresh
     # execution code. A CPU sink records the draw/fence boundaries.
     code = r'''
-#include <algorithm>
-#include <cassert>
-#include <cstdio>
-#include <mutex>
-#include <vector>
+#include "test_headers.hpp"
 #include "gpu/backend.h"
 struct Observed {
     uint32_t first,bytes;
@@ -210,33 +201,17 @@ def surface_commands():
     # Compare against the actual recompiled 6534 routines. Only the now
     # obsolete RingWrite word and packet area are excluded from comparison.
     code = r'''
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#include <algorithm>
-#include <array>
-#include <atomic>
-#include <cassert>
-#include <bit>
-#include <cstdio>
-#include <cstring>
-#include <random>
-#include <mutex>
-#include <thread>
-#include "cpu/ppc_ops.h"
+#include "test_device.hpp"
 #include "kernel/kernel.h"
 #include "xdk/hulk_6534_predication.h"
 namespace kernel { uint8_t* g_base=nullptr; }
 using namespace kernel;
-namespace hulk::xex6534 {
-struct Services { bool enabled=false;bool Enabled(){return enabled;} } g_host_services;
-}
 constexpr uint32_t XDK_Device_RenderTargets=12440, XDK_Device_DepthStencil=12456;
 constexpr uint32_t XDK_Device_Reg2000=0x2880, XDK_Device_Reg2080=0x28c0;
 constexpr bool g_g3_qa=false;
 #undef LOGR
 #define LOGR(...) ((void)0)
-PPC_FUNC(sub_82886428){std::abort();}
+''' + refused('sub_82886428', 'local_sub_8289CD78', 'sub_828A9EB8', 'local_sub_8287AF70', 'sub_8287B230', 'sub_8287AFA0') + r'''
 // A lock's existing resource-fence path must run exactly as before.
 static unsigned waited=0;
 static std::array<uint32_t,4> waitArgs{};
@@ -254,16 +229,7 @@ PPC_FUNC(sub_8288A788){
     hulk::xex6534::SetPredication(uint32_t(ctx.r[3]),uint32_t(ctx.r[4]),R8,R32,W8,W32);
     g_tiling.select=uint32_t(ctx.r[4]);
 }
-[[noreturn]] void ppc_trap(PPCContext&,uint32_t,const char*){std::abort();}
-PPC_FUNC(local_sub_82738BA0){std::memset(base+uint32_t(ctx.r[3]),int(ctx.r[4]),uint32_t(ctx.r[5]));}
-PPC_FUNC(local_sub_8289CD78){std::abort();}
 PPC_FUNC(sub_8260A300){ctx.r[3]=ctx.r[3]==96?0x51000:0x52000;}
-PPC_FUNC(sub_8260A308){assert(!ctx.r[3]);}
-PPC_FUNC(sub_828A9EB8){std::abort();}
-void ppc_icall(PPCContext&,uint8_t*,uint32_t){std::abort();}
-PPC_FUNC(local_sub_8287AF70){std::abort();}
-PPC_FUNC(sub_8287B230){std::abort();}
-PPC_FUNC(sub_8287AFA0){std::abort();}
 static unsigned callbacks=0,importsCalled=0;
 PPC_FUNC(testCallback){++callbacks;}
 PPC_FUNC(testImport){++importsCalled;ctx.r[3]=0;}
@@ -304,13 +270,7 @@ void Unwatch(uint32_t,uint32_t){std::abort();}
     code += src('host_commands.state.inc')
     code += r'''
 int main(){
-    auto reserve=static_cast<uint8_t*>(VirtualAlloc(nullptr,0x83200000u,MEM_RESERVE,PAGE_NOACCESS));
-    assert(reserve);
-    g_base=reserve;
-    assert(VirtualAlloc(g_base,0x80000,MEM_COMMIT,PAGE_READWRITE));
-    assert(VirtualAlloc(g_base+0x82000000u,0x100000,MEM_COMMIT,PAGE_READWRITE));
-    assert(VirtualAlloc(g_base+0x83100000u,0x10000,MEM_COMMIT,PAGE_READWRITE));
-    assert(VirtualAlloc(g_base+0x83070000u,0x10000,MEM_COMMIT,PAGE_READWRITE));
+    g_base=reserveGuest(0x83200000u,{{0,0x80000},{0x82000000u,0x100000},{0x83100000u},{0x83070000u}});
     W32(0x82000a44u,0x3f000000);
     const uint32_t defaults[]={0,0,0x7fffffffu,0x7fffffffu,0,0x3f800000,
                                0,0,0x7fffffffu,0x7fffffffu};
@@ -320,16 +280,26 @@ int main(){
     constexpr uint32_t ring=0x20000,initial=0x30000,expected=0x40000,sz=0x5000;
     struct Pair {uint32_t pc;PPCFunc* ref;};
     unsigned packets=0,count=0;
-    for(auto spec:std::array<Pair,9>{{
-        {0x82873630,sub_82873630},{0x82874AF8,sub_82874AF8},{0x8287BCB0,sub_8287BCB0},
-        {0x8287E4C0,sub_8287E4C0},{0x8287EF10,sub_8287EF10},
-        {0x8287F188,sub_8287F188},{0x8287F228,sub_8287F228},
-        {0x8287F2C0,sub_8287F2C0},{0x8287F628,sub_8287F628}}}){
+    // Fill the device with arbitrary state and an empty ring.
+    auto shuffle=[&]{
+        for(unsigned i=0;i<sz;i+=4)W32(dev+i,rand());
+        W32(dev+48,ring);W32(dev+56,ring+0x8000);
+        W32(dev+12748,rand()%9);
+    };
+    // Keep the original result and give the native routine the same start.
+    auto swapResult=[&](uint32_t tail){
+        W32(dev+48,tail);
+        std::memcpy(g_base+expected,g_base+dev,sz);
+        std::memcpy(g_base+dev,g_base+initial,sz);
+    };
+    auto clearBuffers=[]{
+        std::memset(g_base+0x51000,0xcd,0x2000);
+        std::memset(g_base+0x60000,0xcc,0x8000);
+    };
+    for(auto spec:{''' + pairs('82873630 82874AF8 8287BCB0 8287E4C0 8287EF10 8287F188 8287F228 8287F2C0 8287F628') + r'''}){
         unsigned r3diff=0;
         for(unsigned k=0;k<4096;++k){
-            for(unsigned i=0;i<sz;i+=4)W32(dev+i,rand());
-            W32(dev+48,ring);W32(dev+56,ring+0x8000);
-            W32(dev+12748,rand()%9);
+            shuffle();
             W32(dev+12716,k&1?0:rand());
             W8(dev+12187,k&2?0:1);
             W32(dev+11856,k&1);
@@ -365,9 +335,7 @@ int main(){
             std::memcpy(g_base+initial,g_base+dev,sz);
             spec.ref(orig,g_base);
             packets+=R32(dev+48)!=ring;
-            W32(dev+48,ring);
-            std::memcpy(g_base+expected,g_base+dev,sz);
-            std::memcpy(g_base+dev,g_base+initial,sz);
+            swapResult(ring);
             assert(GammaHostGraphicsCommand(spec.pc,ctx));
             assert(R32(dev+48)==ring);
             for(uint32_t off=0;off<sz;off+=4){
@@ -383,14 +351,11 @@ int main(){
         assert(r3diff==0);
     }
     std::printf("PASS %u device and surface states, %u ring submissions avoided\n",count,packets);
-    for(auto spec:std::array<Pair,5>{{
-        {0x828802D0,sub_828802D0},{0x8287EE18,sub_8287EE18},
-        {0x828829C8,sub_828829C8},{0x828A0960,sub_828A0960},{0x828867E0,sub_828867E0}}}){
+    for(auto spec:{''' + pairs('828802D0 8287EE18 828829C8 828A0960 828867E0') + r'''}){
         unsigned invalidations=0;
         for(unsigned k=0;k<1024;++k){
-            for(unsigned i=0;i<sz;i+=4)W32(dev+i,rand());
-            W32(dev+48,ring);W32(dev+56,ring+0x8000);
-            W32(dev+21652,0);W32(dev+11008,0);W32(dev+12748,rand()%9);
+            shuffle();
+            W32(dev+21652,0);W32(dev+11008,0);
             W32(dev+13596,std::array<uint32_t,5>{0,1,2,4,0x80000000u}[k%5]);
             PPCContext ctx{};ctx.r[1]=0x5eff0;ctx.r[3]=dev;
             if(spec.pc==0x8287EE18 || spec.pc==0x828829C8)ctx.r[4]=k&3;
@@ -401,9 +366,7 @@ int main(){
             const auto args=waitArgs;
             const auto tail=R32(dev+48);
             assert(tail>ring);
-            W32(dev+48,ring);
-            std::memcpy(g_base+expected,g_base+dev,sz);
-            std::memcpy(g_base+dev,g_base+initial,sz);
+            swapResult(ring);
             renderer.submits=0;waited=0;g_tiling.select=42;
             if(spec.pc==0x828867E0)nativeWait(ctx,g_base);
             else assert(GammaHostGraphicsCommand(spec.pc,ctx));
@@ -423,8 +386,7 @@ int main(){
     // using fixed allocator addresses and isolated Vd service callbacks.
     for(unsigned k=0;k<32;++k){
         std::memset(g_base+dev,0,sz);
-        std::memset(g_base+0x51000,0xcd,0x2000);
-        std::memset(g_base+0x60000,0xcc,0x8000);
+        clearBuffers();
         W32(arg+4,0x8000);W32(arg+8,0x60000);
         W32(arg+12,0x8000);W32(arg+16,ring);W32(arg+20,4+(k%4));
         W32(dev+10908,k*2+1);W32(dev+14920,k&3);
@@ -450,8 +412,7 @@ int main(){
         const auto calls=importsCalled,notify=callbacks;
         assert(observed==(callbacks!=0));
         std::memcpy(g_base+dev,g_base+initial,sz);
-        std::memset(g_base+0x51000,0xcd,0x2000);
-        std::memset(g_base+0x60000,0xcc,0x8000);
+        clearBuffers();
         callbacks=importsCalled=renderer.submits=0;
         nativeSetup(ctx,g_base);
         assert(orig.r[3]==0 && ctx.r[3]==0 && importsCalled+(!observed)==calls && notify==callbacks);
@@ -485,7 +446,7 @@ int main(){
     std::puts("PASS profiling, temporary scissor, occupied queue and EoR fallback boundaries");
     W32(0x83100ADCu,0x50800);W32(0x50800,dev);
     W32(0x7000+256,0x6000);W32(0x6000+332,88);
-    for(auto spec:std::array<Pair,3>{{{0x8288CE50,sub_8288CE50},{0x8288BFE8,sub_8288BFE8},{0x8288BC48,sub_8288BC48}}}){
+    for(auto spec:{''' + pairs('8288CE50 8288BFE8 8288BC48') + r'''}){
         unsigned commandCount=0,fenceCount=0;
         for(unsigned k=0;k<4096;++k){
             std::memset(g_base+dev,0,sz);
@@ -509,9 +470,7 @@ int main(){
             const auto wants=waited;
             const bool emitted=R32(dev+48)!=ring;
             if(emitted)assert(R32(dev+48)==ring+44);
-            W32(dev+48,ring);
-            std::memcpy(g_base+expected,g_base+dev,sz);
-            std::memcpy(g_base+dev,g_base+initial,sz);
+            swapResult(ring);
             waited=refreshes=0;
             if(lock)nativeLock(ctx,g_base);else assert(GammaHostGraphicsCommand(spec.pc,ctx));
             assert(waited==wants && orig.r[3]==ctx.r[3]);

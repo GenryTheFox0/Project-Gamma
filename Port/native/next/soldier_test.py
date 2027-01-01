@@ -1,22 +1,15 @@
 """Verify that the optional trace leaves generated behavior unchanged.
 No game process, player data, archives or saves are used.
 """
-import argparse
-from pathlib import Path
-import sys
 
-sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from next import soldier
 from source_edit import one, source
-from test_bench import (GENERATED, GUEST_FLAGS, NATIVE, ROOT, RUNTIME, compiler, include, low_priority, scratch,
+from test_bench import (candidate_arguments, GENERATED, GUEST_FLAGS, NATIVE, ROOT, RUNTIME, compiler, include, low_priority, scratch,
                         title_function, title_unit)
 
 
 def run():
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--temp', type=Path)
-    args = parser.parse_args()
+    args = candidate_arguments(__doc__).parse_args()
     low_priority()
     with scratch('gamma-soldier-', args.temp) as temp:
         jobs = {}

@@ -1,20 +1,6 @@
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
+#include "test_headers.hpp"
 #include "cpu/ppc_context.h"
 #include "core/log.h"
-#include <algorithm>
-#include <array>
-#include <bit>
-#include <cassert>
-#include <chrono>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <fcntl.h>
-#include <immintrin.h>
-#include <io.h>
-#include <random>
 
 namespace logx {
 void Write(Level, const char* fmt, ...) {
@@ -316,8 +302,7 @@ void bench(const char* label, PPCFunc before, PPCFunc after, PPCContext ctx, uin
         first[i] = measure(before, orig, data, runs, mutate, stream);
         if (!(i%2)) second[i] = measure(after, pc, data, runs, mutate, stream);
     }
-    std::sort(first.begin(), first.end());
-    std::sort(second.begin(), second.end());
+    for (auto* times : {&first, &second}) std::sort(times->begin(), times->end());
     std::printf("median(ns) %-14s %8.2f -> %8.2f   %.2fx\n", label, first[4], second[4], first[4]/second[4]);
 }
 void timings(uint8_t* p) {

@@ -1,7 +1,4 @@
 """Compare the offline start-up of the title with its original network start-up."""
-from pathlib import Path
-import sys
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from next.offline import specialize,START
 from source_edit import one,source
 from test_bench import overlay,scratch,title_function,unit_flags
@@ -13,10 +10,7 @@ f=profile.index('    if(a[0]==0xFCu){')
 end=profile.index('    if (a[0]==0xFB',f)
 program=r'''
 #include "cpu/ppc_ops.h"
-#include <cassert>
-#include <cstdio>
-#include <cstdlib>
-#include <array>
+#include "test_headers.hpp"
 void ppc_icall(PPCContext&,uint8_t*,uint32_t){std::abort();}
 unsigned probes,entered;
 uint64_t args[3];uint32_t status;

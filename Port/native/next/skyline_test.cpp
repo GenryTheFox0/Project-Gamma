@@ -1,12 +1,7 @@
 // Real D3D12 resolve on a synthetic, colour-coded surface. No game, swap
 // chain, game assets, on-screen output or runtime cache are involved.
 #include "gpu/ext.h"
-#include <algorithm>
-#include <cassert>
-#include <cstdio>
-#include <cstdlib>
-#include <fstream>
-#include <iterator>
+#include "test_headers.hpp"
 
 namespace gpu {
 #define LOGR(...) ((void)0)

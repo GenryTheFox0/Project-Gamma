@@ -3,26 +3,12 @@
 #include "hardware_tiles.cpp"
 #include "pc_host_addresses.cpp"
 #include "pc_award_store.cpp"
-#include <cassert>
-#include <cstdio>
-#include <fstream>
+#include "test_title_image.hpp"
+#include "test_xam_user.hpp"
 
 namespace logx { void Write(Level, const char*, ...) {} }
 namespace kernel {
-uint8_t* g_base = nullptr;
-ExportFn registered[2][1024]{};
-void RegisterExport(Library lib, uint32_t ordinal, ExportFn fn) {
-    assert(ordinal < 1024 && !registered[unsigned(lib)][ordinal]);
-    registered[unsigned(lib)][ordinal] = fn;
-}
 const std::string& DataDir() { static std::string dir = "."; return dir; }
-ObjectRef ready = std::make_shared<Object>(ObjType::Event);
-ObjectRef FromHandle(uint32_t handle) { return handle == 42 ? ready : nullptr; }
-int32_t SetEvent(Object& event) { return event.signal++; }
-Thread* Current() { static Thread thread; return &thread; }
-void QueueApc(Thread& thread, uint32_t fn, uint32_t rc, uint32_t count, uint32_t context) {
-    thread.apcs.push_back({fn, rc, count, context});
-}
 }
 namespace xam {
 using namespace kernel;
@@ -32,26 +18,13 @@ using namespace kernel;
 int main(int argc, char** argv) {
     using namespace kernel;
     constexpr uint32_t base = 0x10000, dest = 0x12000, ov = 0x10800, key = 0x10400;
-    constexpr uint32_t spa = 0x8340E180, title = 0x534507F1, bytes = 547622;
-    assert(argc == 2 && mem::Init());
-    uint32_t first = base, region = 0x10000;
-    assert(!mem::AllocateVirtual(first, region, mem::kMemReserve | mem::kMemCommit, PAGE_READWRITE));
-    mem::ReserveImage(0x82000000, 0x14A0000);
-    kernel::g_base = mem::Base();
-    gamma_data::active.title_id = title;
-    gamma_data::active.base = 0x82000000;
-    gamma_data::active.length = 0x14A0000;
-    gamma_data::active.resources.push_back({"534507F1", spa, bytes});
+    constexpr uint32_t spa = catalogueAddress, title = titleId, bytes = catalogueSize;
+    assert(argc == 2);
+    mapTitle(base);
     std::ifstream input(argv[1], std::ios::binary);
     assert(input.read(reinterpret_cast<char*>(HostPtr(spa)), bytes));
     auto call = [](unsigned ordinal, std::initializer_list<uint64_t> args, Library lib = Library::Xam) {
-        PPCContext ctx{};
-        unsigned index = 3;
-        for (auto v : args) ctx.r[index++] = v;
-        auto fn = registered[unsigned(lib)][ordinal];
-        assert(fn);
-        fn(ctx, kernel::g_base);
-        return ctx.r[3];
+        return callExport(lib, ordinal, args);
     };
     W8(key, 4); W32(key + 8, 50); W32(key + 12, key + 32);
     const char* text = "534507f10002000200010002";

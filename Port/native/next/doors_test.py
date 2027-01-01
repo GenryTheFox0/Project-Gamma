@@ -1,18 +1,13 @@
-"""CPU-only carry regression. Supply --temp pointing at a separate test directory.
+"""CPU-only carry regression. --temp chooses a separate test directory.
 
 The title's scheduler and keyframe routines run against local QA data. The
 test integrates the resulting commands without starting a world or the game.
 """
-import argparse
-from pathlib import Path
 import struct
-import sys
 
-sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from next.doors import adapt
 from source_edit import one, source
-from test_bench import (BANK, GENERATED, NATIVE, ROOT, TitleData, low_priority, private_input, scratch, title_body,
+from test_bench import (asset_index, candidate_arguments, BANK, GENERATED, NATIVE, ROOT, TitleData, low_priority, scratch, title_body,
                         title_unit, unit_flags)
 
 
@@ -23,16 +18,12 @@ def runtime_data():
 
 
 def vehicles():
-    index = private_input(BANK / 'index.ind').read_bytes()
-    table = struct.unpack_from('>53I', index, 4)
-    start, = (table[i+1] for i in range(0, 52, 2)
-              if index[table[i]:table[i+1]].split(b'\0')[0] == b'Havoks')
-    count = abs(struct.unpack_from('>i', index, start)[0])
     archive = (BANK / 'HAVOKS.ARC').read_bytes()
     fixtures = bytearray()
     cars = doors = bound = 0
-    for i in range(count):
-        off, size, _ = struct.unpack_from('>III', index, start + 4 + 4*count + 12*i)
+    for group, _, off, size, _ in asset_index(BANK):
+        if group != 'Havoks':
+            continue
         blob = archive[off:off+size]
         if b'hkpLimitedHingeConstraintData' not in blob or not blob[6:].startswith(b'v_'):
             continue
@@ -93,10 +84,7 @@ def routines(stock, modified):
 
 
 def run():
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--temp', type=Path, required=True)
-    parser.add_argument('--candidate', type=Path)
-    args = parser.parse_args()
+    args = candidate_arguments(__doc__).parse_args()
     low_priority()
     payload = runtime_data() + vehicles()
     with scratch('carry-', args.temp) as work:

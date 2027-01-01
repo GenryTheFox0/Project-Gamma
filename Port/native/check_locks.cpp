@@ -1,10 +1,5 @@
-#define NOMINMAX
+#include "test_headers.hpp"
 #include "pc_locks.hpp"
-#include <cassert>
-#include <cstdio>
-#include <thread>
-#include <barrier>
-#include <vector>
 int main(){
     pc_sync::Critical section{};
     section.initialize(0x70000000);

@@ -3,11 +3,7 @@
 No player, loaded module, save, archive or QA capture is read or written.
 Only the selected C++ functions and synthetic buffers participate.
 """
-from pathlib import Path
-import sys
 
-sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from source_edit import one, source
 from test_bench import (INCLUDES, NATIVE, GENERATED, RUNTIME, compiler, include, low_priority,
                         reference_functions, scratch)

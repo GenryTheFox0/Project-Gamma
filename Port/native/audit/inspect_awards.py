@@ -2,9 +2,6 @@
 
 Run native/out/ReadAwards.exe <default.xex> <folder>/catalogue.xdbf afterwards.
 """
-from pathlib import Path
-import sys
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from asset_tool import compile
 CATALOGUE='''    if(output.filename()==L"catalogue.xdbf"){
         if(image.resources.size()!=1)return 10;

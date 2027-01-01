@@ -1,18 +1,16 @@
 """Compare the actual linked USA fragments, the direct calls and address entries.
 
-python -B next/system_pc_test.py --baseline <PC-Next> --work <private test folder>
+python -B -m next.system_pc_test --baseline <PC-Next> --work <private test folder>
 The input directory is read-only. No title image, profile or game is run.
 """
 from pathlib import Path
 import hashlib
 import json
 import re
-import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from next import system_pc
 from source_edit import digest, one, part as section, source
-from test_bench import (NATIVE, ROOT, WINDOWS_1803, adapter_flags, low_priority, overlay_arguments, private_work)
+from test_bench import (NATIVE, ROOT, WINDOWS_1803, adapter_flags, low_priority, overlay_arguments, overlay_session)
 
 
 def title(here, ref, jobs, hits):
@@ -27,7 +25,7 @@ def title(here, ref, jobs, hits):
         address = identifiers[name]
         entry = 'PPC_FUNC(__imp__sub_' + address + ') {'
         result.append(section(unit, entry, '\nPPC_WEAK_FUNC'))
-        switch.append(f'case {ordinal}: return useAddress ? kernel::probes[0][ordinal] : __imp__sub_{address};')
+        switch.append(f'case {ordinal}: return useAddress ? kernel::registered[0][ordinal] : __imp__sub_{address};')
     for idx, addresses in [(26, ['824C2300', '824C25C0', '824C2810']),
                            (27, ['824C63C0', '824C72B8']),
                            (65, ['828ABC70', '828ACFB8', '828AD330', '828AD388', '828AEEB8',
@@ -68,8 +66,8 @@ def harness(here, header, baseline):
     base = one(base, 'bool RunApcs(Thread&) { return false; }',
                'thread_local unsigned apcsBeforeDelivery = 0;\n'
                'bool RunApcs(Thread&) { return apcsBeforeDelivery && !--apcsBeforeDelivery; }')
-    base = one(base, '    auto fn=probes[unsigned(lib)][ordinal];',
-               '    auto fn=probes[unsigned(lib)][ordinal];\n'
+    base = one(base, '    auto fn=registered[unsigned(lib)][ordinal];',
+               '    auto fn=registered[unsigned(lib)][ordinal];\n'
                '    if (lib == Library::Kernel) if (auto target = titleEntry(ordinal)) {\n'
                '        covered[ordinal] = true; fn = target;\n'
                '    }')
@@ -79,9 +77,8 @@ def harness(here, header, baseline):
 
 
 def main():
-    args = overlay_arguments(__doc__).parse_args()
+    args, baseline, work = overlay_session(overlay_arguments(__doc__))
     here = NATIVE
-    baseline, work = private_work(args.baseline, args.work)
     low_priority()
 
     previous = {'ppc'+p.stem.split('_')[-1]: p for p in baseline.glob('linked_unit_*.cpp')}
@@ -134,10 +131,7 @@ def main():
             symbols['windows'] = windows
         for extra in ([[]] if version == 'reference' else [[], ['by-address']]):
             kind = extra[0] if extra else version
-            report = json.loads(work.run([exe] + extra, timeout=30, quiet=True))
-            values = (work / 'memory_values.bin').read_bytes()
-            if len(values) != report['samples'] * 4:
-                raise RuntimeError('Partial trace ' + kind)
+            values, report = work.trace([exe] + extra, timeout=30)
             (work / (kind + '.bin')).write_bytes(values)
             results[kind] = dict(report, sha256=hashlib.sha256(values).hexdigest())
             print(kind, results[kind], flush=True)

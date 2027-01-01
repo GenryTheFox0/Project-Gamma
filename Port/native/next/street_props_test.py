@@ -1,14 +1,11 @@
 """Offline test. Use --work outside the game and point --baseline to the build overlays."""
-from pathlib import Path
 import json, sys
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from next import street_props, camera_hook_inspect as data
 from source_edit import digest, one, part, source
-from test_bench import NATIVE as here, ROOT, adapter_flags, overlay_arguments, private_work
+from test_bench import NATIVE as here, ROOT, adapter_flags, overlay_arguments, overlay_session
 
 def main():
-    args=overlay_arguments(__doc__).parse_args()
-    base,work=private_work(args.baseline,args.work)
+    args,base,work=overlay_session(overlay_arguments(__doc__))
     jobs={f'ppc{i}':base/f'data_pc_unit_{i}.cpp' for i in [2,37,49]}
     jobs['kernel/files']=base/'city_fix_files.cpp'
     old=jobs.copy()
