@@ -1,7 +1,5 @@
 """D3D11 scan-out and GAMMA menus, WIC artwork, photo filters and readback."""
-def between(text,start,stop):
-    i=text.index(start)
-    return text[i:text.index(stop,i+len(start))]
+from source_edit import part
 
 def display(here,d,d12,source,one):
     d=one(d,'#include "coop/settings.h"','''#include "coop/settings.h"
@@ -34,8 +32,8 @@ def display(here,d,d12,source,one):
     uint64_t clean_frame_=~0ull,clean_key_=0;''')
     # Match the PC frame composition path. Swizzling is performed by shader
     # in DXBC, and by the view in DX12. Apply it first on the display pass.
-    ramp=between(d12,'float DisplayValue(uint index, uint shift) {','#endif')
-    grade=between(d12,'float4 EotCubic(float2 texel, float2 size) {','#endif')
+    ramp=part(d12,'float DisplayValue(uint index, uint shift) {','#endif')
+    grade=part(d12,'float4 EotCubic(float2 texel, float2 size) {','#endif')
     d=one(d,'uint4 swz; float4 colour; };','''uint4 swz; float4 colour;
 #if FILTER
     uint4 display_ramp[64];
@@ -72,8 +70,8 @@ def display(here,d,d12,source,one):
     Unmap();
     UINT first = a.offset / 16;
     UINT count = aligned / 16;''')
-    adjustments=between(d12,'    display_.rect[0]=display_.rect[1]=0.f;','    D3D12_GPU_VIRTUAL_ADDRESS addr = UploadConstants(&display_,sizeof(display_));')
-    port=between(d12,'    if(preset_view_>=0){\n        auto a=photo::Layout','    D3D12_RECT sc')
+    adjustments=part(d12,'    display_.rect[0]=display_.rect[1]=0.f;','    D3D12_GPU_VIRTUAL_ADDRESS addr = UploadConstants(&display_,sizeof(display_));')
+    port=part(d12,'    if(preset_view_>=0){\n        auto a=photo::Layout','    D3D12_RECT sc')
     d=one(d,'    c.opts[0] = 1;\n    c.swizzle[0] = swizzle;', '''    c.opts[0] = use_ramp_?2.f:1.f;
     if(use_ramp_)std::copy_n(ramp_,256,c.ramp);
     c.swizzle[0] = swizzle;
@@ -120,8 +118,8 @@ def display(here,d,d12,source,one):
     }
     ResizeSwap();''')
     capture=source(here/'next/dx11pc_capture.inc')
-    part=between(source(here/'award_icon.inc'),'    auto bytes=xam::AchievementImage(image);','    Transition(tex.res.Get()')
-    capture=one(capture,'    // DECODE_ACHIEVEMENT',part)
+    image=part(source(here/'award_icon.inc'),'    auto bytes=xam::AchievementImage(image);','    Transition(tex.res.Get()')
+    capture=one(capture,'    // DECODE_ACHIEVEMENT',image)
     d=one(d,'void D3D11Backend::RenderUi() {', capture+'\nvoid D3D11Backend::RenderUi() {')
     d=one(d,'    ImGui::Render();','''    gamma_awards::Render([&](uint32_t image){return AwardIcon(image);});
     ImGui::Render();''')

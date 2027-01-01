@@ -1,49 +1,18 @@
 """CPU-only differential check; no game launch, GPU device or installed files."""
-import ctypes
-import os
-import sys
-
-sys.dont_write_bytecode=True
-if __name__=='__main__' and os.name=='nt':
-    kernel=ctypes.WinDLL('kernel32',use_last_error=True)
-    kernel.GetCurrentProcess.restype=ctypes.c_void_p
-    process=ctypes.c_void_p(kernel.GetCurrentProcess())
-    if not kernel.SetPriorityClass(process,0x40) or kernel.GetPriorityClass(process)!=0x40:
-        raise RuntimeError('Cannot enter IDLE_PRIORITY_CLASS')
-
 import argparse
 from pathlib import Path
 import struct
-import subprocess as sp
-import tempfile
-import shutil
-import json
-from formats import adapt
+import sys
 
-here=Path(__file__).resolve().parent
-native=here.parent
-root=native.parents[1]
-sdk=root/'build/_deps/hulk_xex_sdk-src/runtime'
-bank=native.parent/'QA/StaticCity/assets/data/xenon'
-idle=getattr(sp,'IDLE_PRIORITY_CLASS',0)
-
-
-def source(p):
-    return Path(p).read_text(encoding='utf-8-sig')
-
-
-def one(s,a,b):
-    if s.count(a)!=1:raise RuntimeError('Unexpected integration point '+a)
-    return s.replace(a,b)
-
-
-def part(s,a,b):
-    i=s.index(a)
-    return s[i:s.index(b,i)]
+sys.dont_write_bytecode=True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from next.formats import adapt
+from source_edit import one,part,source
+from test_bench import BANK,NATIVE as native,RUNTIME as sdk,compiler,include,low_priority,overlay,private_input,scratch
 
 
 def entries():
-    info=(bank/'index.ind').read_bytes()
+    info=private_input(BANK/'index.ind').read_bytes()
     ids=struct.unpack_from('>53I',info,4)
     for i in range(0,52,2):
         k,begin,end=ids[i:i+3]
@@ -64,7 +33,7 @@ def samples(folder):
     desc=bytes.fromhex('0520000200000c10060010100300142e05001c000501')
     models=[e for e in entries() if e[0]=='Models' and 300<e[3]<130000][:128]
     groups=vertices=indices=0
-    with (bank/'MODELS.ARC').open('rb') as raw,(folder/'geometry.bin').open('wb') as out:
+    with (BANK/'MODELS.ARC').open('rb') as raw,(folder/'geometry.bin').open('wb') as out:
         for _,key,p,z in models:
             raw.seek(p)
             block=raw.read(z)
@@ -84,7 +53,7 @@ def samples(folder):
                 groups+=1;vertices+=vc;indices+=ic
     if groups<100 or vertices<10000:raise ValueError('Insufficient model records')
     found={}
-    with (bank/'TEXTURES.ARC').open('rb') as raw,(folder/'images.bin').open('wb') as out:
+    with (BANK/'TEXTURES.ARC').open('rb') as raw,(folder/'images.bin').open('wb') as out:
         for name,key,p,z in entries():
             if name!='Textures' or not 4096<z<=0x200000:continue
             raw.seek(p)
@@ -131,7 +100,7 @@ def exercise(old,new,folder):
 #include "gpu/backend.h"
 '''
     code+=source(sdk/'gpu/xenos_format.cpp')
-    code+=source(here/'formats_data.inc')
+    code+=source(native/'next/formats_data.inc')
     code+='''
 namespace gamma_formats {
 constexpr bool trace=false;
@@ -367,35 +336,19 @@ void textures(){
 }
 int main(){geometry();additional();textures();}
 '''
-    exe=folder/'formats_test.exe'
-    clang=shutil.which('clang++.exe') or r'C:\Program Files\LLVM\bin\clang++.exe'
-    sp.run([clang,'-std=c++20','-O2','-march=x86-64-v2','-D_CRT_SECURE_NO_WARNINGS','-fuse-ld=lld',
-            '-I',sdk,'-I',sdk/'gpu','-x','c++','-','-o',exe],input=code.encode(),
-            cwd=folder,creationflags=idle,check=True)
-    sp.run([exe],cwd=folder,creationflags=idle,check=True,timeout=60)
-
-
-def syntax(new,folder):
-    plan=json.loads(sp.check_output(['ninja','-C',root/'build','-t','compdb','-x'],creationflags=idle))
-    [entry]=[p for p in plan if 'HulkXexNative.dir/' in p['output'] and p['output'].endswith('/gpu/d3d12.cpp.obj')]
-    cc=entry['command'].split(' -MD -MT ')[0].split()
-    for path in (native/'base',native,native/'ui',native/'base/ui',native/'base/mods',sdk/'gpu'):
-        cc.extend(['-I',path])
-    path=folder/'formats_d3d12.cpp'
-    path.write_text(new,encoding='utf-8')
-    sp.run(cc+['-DNOMINMAX','-fsyntax-only',path],creationflags=idle,cwd=folder,check=True)
-    print('PASS D3D12 syntax on the current project plan',flush=True)
+    exe=folder.build('formats_test',[compiler(),'-std=c++20','-O2','-march=x86-64-v2','-D_CRT_SECURE_NO_WARNINGS',
+                                     *include(sdk,sdk/'gpu')],code=code)
+    folder.run([exe],timeout=60)
 
 
 if __name__=='__main__':
     args=argparse.ArgumentParser()
     args.add_argument('--syntax',action='store_true')
     cli=args.parse_args()
-    with tempfile.TemporaryDirectory(prefix='formats_qa_',dir=here) as path:
-        folder=Path(path)
-        os.environ['TEMP']=os.environ['TMP']=str(folder)
-        old=source(native/'out/d3d12.cpp')
+    low_priority()
+    with scratch('formats_qa_') as folder:
+        old=source(overlay('d3d12.cpp'))
         new=adapt(native,source,one,old)
         samples(folder)
         exercise(old,new,folder)
-        if cli.syntax:syntax(new,folder)
+        if cli.syntax:folder.check_syntax('gpu/d3d12',folder.put('formats_d3d12.cpp',new))

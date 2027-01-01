@@ -1,37 +1,18 @@
 """Offline test. Use --work outside the game and point --baseline to the build overlays."""
 from pathlib import Path
-import argparse, os, sys, json, hashlib, subprocess as sp
-here=Path(__file__).resolve().parents[1]
-root=here.parents[1]
-sys.path.insert(0,str(here))
+import json, sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from next import street_props, camera_hook_inspect as data
-from next.city_fix_test import source, one, part, digest
+from source_edit import digest, one, part, source
+from test_bench import NATIVE as here, ROOT, adapter_flags, overlay_arguments, private_work
 
 def main():
-    parser=argparse.ArgumentParser()
-    parser.add_argument('--baseline',required=True,type=Path)
-    parser.add_argument('--work',required=True,type=Path)
-    parser.add_argument('--syntax',action='store_true')
-    args=parser.parse_args()
-    base=args.baseline.resolve();work=args.work.resolve()
-    if work==root or root in work.parents or work==base or base in work.parents:
-        raise ValueError('Provide a separate directory for the tests')
-    work.mkdir(exist_ok=True,parents=True)
-    env={k:v for k,v in os.environ.items() if not k.startswith('GAMMA_QA_')}
-    env.update(TEMP=str(work),TMP=str(work),PYTHONDONTWRITEBYTECODE='1')
-    def put(name,t):
-        out=work/name;out.write_text(t,encoding='utf-8');return out
-    def run(cmd,tag,extra={}):
-        p=sp.run(cmd,cwd=work,capture_output=True,env={**env,**extra},
-            creationflags=sp.IDLE_PRIORITY_CLASS|sp.CREATE_NO_WINDOW,timeout=110)
-        (work/(tag+'.txt')).write_bytes(p.stdout+p.stderr)
-        if p.returncode:
-            print((p.stdout+p.stderr).decode(errors='replace')[-2500:]);p.check_returncode()
-        return p.stdout.decode(errors='replace')
+    args=overlay_arguments(__doc__).parse_args()
+    base,work=private_work(args.baseline,args.work)
     jobs={f'ppc{i}':base/f'data_pc_unit_{i}.cpp' for i in [2,37,49]}
     jobs['kernel/files']=base/'city_fix_files.cpp'
     old=jobs.copy()
-    street_props.adapt(here,root,jobs,source,put,one)
+    street_props.adapt(here,ROOT,jobs,source,work.put,one)
     assert {k for k in jobs if old[k]!=jobs[k]}=={'ppc49','kernel/files'}
     src=source(jobs['ppc49']);system=source(jobs['ppc37'])
     kernel=source(jobs['kernel/files'])
@@ -48,33 +29,20 @@ def main():
     arms=[f'case 0x{v:08x}u:ppc_st32(ram.data()+{i*4},0x{data.word(v):08x}u);return ram.data()+{i*4};'
           for i,v in enumerate(values)]
     test=one(test,'// CONSTANTS','\n'.join(arms))
-    probe=put('probe.cpp',test)
-    # The existing build plan is read only. No ordinary target is built.
-    plan=json.loads(sp.check_output(['ninja','-C',root/'build','-t','compdb','-x'],env=env))
-    def flags(name):
-        [entry]=[j for j in plan if 'HulkXexNative.dir/' in j['output'] and j['output'].endswith('/'+name+'.cpp.obj')]
-        cc=entry['command'].split(' -MD -MT ')[0].split()
-        for d in (here/'base',here,here/'ui',here/'base/ui',here/'base/mods',root/'build/_deps/hulk_xex_sdk-src/runtime/kernel'):
-            cc.extend(['-I',d])
-        return cc
-    exe=work/'street_probe.exe'
-    run(flags('app/main')+['-UNDEBUG',probe,'-fuse-ld=lld','-Xlinker','/threads:1','-o',exe],'compile')
-    results=[run([exe],'normal'),run([exe,'comparison'],'control',{'GAMMA_QA_STREET':'0'})]
-    print(''.join(results),flush=True)
+    exe=work.build('street_probe',adapter_flags('app/main'),work.put('probe.cpp',test))
+    results=[work.run([exe]),work.run([exe,'comparison'],env={'GAMMA_QA_STREET':'0'})]
     if args.syntax:
-        for lib,k in [('ppc_recomp.49','ppc49'),('kernel/files','kernel/files')]:
-            run(flags(lib)+['-fsyntax-only',jobs[k]],'syntax-'+k.replace('/','_'))
-            print('PASS syntax',k,flush=True)
+        for k in ('ppc49','kernel/files'):work.check_syntax(k,jobs[k])
     # A modified copy of a pinned source must fail before producing outputs.
     try:
         changed=old.copy()
-        changed['ppc49']=put('bad-input.cpp',one(source(old['ppc49']),'// 826FCA88 stfs','// unreviewed 826FCA88 stfs'))
-        street_props.adapt(here,root,changed,source,lambda *a:sys.exit(1),one)
+        changed['ppc49']=work.put('bad-input.cpp',one(source(old['ppc49']),'// 826FCA88 stfs','// unreviewed 826FCA88 stfs'))
+        street_props.adapt(here,ROOT,changed,source,lambda *a:sys.exit(1),one)
     except ValueError as ex:
         assert 'Unrecognized city call ABI' in str(ex)
     else: raise AssertionError('Modified function passed')
     print('PASS unknown display builder rejected')
-    put('street_props_test.json',json.dumps({'results':results,'syntax':args.syntax,'altered_body_rejected':True,
+    work.put('street_props_test.json',json.dumps({'results':results,'syntax':args.syntax,'altered_body_rejected':True,
         'sources':{p.name:digest(p) for p in (here/'next').glob('street_props*') if p.is_file()},
         'generated':{k:digest(jobs[k]) for k in ('ppc49','kernel/files')}},indent=2))
 if __name__=='__main__':main()

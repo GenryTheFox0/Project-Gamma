@@ -1,10 +1,11 @@
 """Create the pinned Windows build base required by GAMMA. The player's disc is local only."""
 from pathlib import Path
-import argparse,hashlib,json,os,shutil,subprocess as sp,sys
+import argparse,json,os,shutil,subprocess as sp,sys
 PORT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(PORT/'native'))
 from gamma_workspace import build_root
 import gamma_edition as edition
+from source_edit import digest,one
 ROOT=build_root()
 TOOLS=PORT/'tools'
 BUILD=ROOT/'build'
@@ -18,8 +19,6 @@ GAME_SHA=edition.PROFILE['xex']
 PATCH_SHA='cfb877953d211bd3387edebcc92c8bc2ff2ea914b7275fdd0524a308e1701137'
 def need(ok,msg):
     if not ok:raise RuntimeError(msg)
-def digest(f):
-    with f.open('rb') as stream:return hashlib.file_digest(stream,'sha256').hexdigest()
 def run(*cmd,cwd=ROOT):
     print('>',sp.list2cmdline([str(i) for i in cmd]),flush=True)
     sp.run(cmd,cwd=cwd,check=True)
@@ -38,9 +37,6 @@ def checkout(path,repo,rev):
         run('git','fetch','--depth=1','--no-tags','origin',rev,cwd=path)
         run('git','merge','--ff-only','FETCH_HEAD',cwd=path)
     need(git_out(path,'rev-parse','HEAD')==rev,'Unexpected revision in '+str(path)+'. Choose a fresh workspace.')
-def one(text,old,new):
-    need(text.count(old)==1,'Unexpected upstream source at '+old[:60])
-    return text.replace(old,new)
 def rewrite(path,change):
     text=path.read_text(encoding='utf-8')
     path.write_text(change(text),encoding='utf-8',newline='\n')

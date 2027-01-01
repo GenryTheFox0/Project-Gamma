@@ -153,52 +153,20 @@ int main() {
 
 
 def check():
-    import json
-    from pathlib import Path
-    import subprocess as sp
-    import tempfile
-    from award_store import standalone
-    here = Path(__file__).resolve().parent
-    from gamma_workspace import arguments, build_root
-    build = build_root() / 'build'
-    sdk = build / '_deps/hulk_xex_sdk-src/runtime'
-    game = build_root() / 'source/xexrecomp_port/generated/game'
-    plan = json.loads(sp.check_output(['ninja', '-C', build, '-t', 'compdb', '-x']))
-    unit = next(e for e in plan if 'HulkXexNative.dir/' in e['output']
-                and e['output'].endswith('/runtime/xam/xam.cpp.obj'))
-    cc = arguments(unit['command'].split(' -MD -MT ')[0])
-    cc += ['-I', str(here), '-I', str(here/'base'), '-I', str(here/'ui'), '-I', str(sdk/'xam')]
-    def source(path):
-        return path.read_text(encoding='utf-8-sig')
-    def one(text, old, new):
-        if text.count(old) != 1:
-            raise RuntimeError(f'Unexpected XGI layout for {old!r}')
-        return text.replace(old, new)
-    wrapper = source(game/'ppc_recomp.26.cpp')
-    helper = wrapper.index('static void local_sub_824C63F8(PPCContext& __restrict ctx, uint8_t* base) {')
-    context = wrapper.index('PPC_FUNC(__imp__sub_824C4CD8) {')
-    body = wrapper[helper:wrapper.index('\n}', helper)+2] + '\n'
-    body += wrapper[wrapper.rindex('#define PPC_SPILL', 0, context):
-                    wrapper.index('PPC_WEAK_FUNC(sub_824C4CD8,', context)]
-    if body.count('ppc_import(ctx, base, 35)') != 1:
-        raise RuntimeError('The USA XUserSetContextEx wrapper has changed')
-    with tempfile.TemporaryDirectory(prefix='GammaContextCheck-') as name:
-        tmp = Path(name)
-        def put(filename, text):
-            path = tmp/filename
-            path.write_text(text, encoding='utf-8')
-            return path
-        objects = standalone(here, tmp)
+    from award_store import award_dispatch, standalone, title_wrapper
+    from source_edit import one, source
+    from test_bench import NATIVE as here, adapter_flags, include, scratch
+    cc = adapter_flags('xam/xam')
+    body = title_wrapper('824C4CD8')
+    with scratch('GammaContextCheck-') as work:
+        put = work.put
+        objects = standalone(here, put)
         for version in (0,1):
             if version:
                 adapt(here, objects, source, put, one)
-                for unit in objects.values():
-                    sp.run(cc + ['-c', str(unit), '-o', str(tmp/(unit.name+'.obj'))], cwd=tmp, check=True)
-            dispatch = source(objects['xam/xam'])
-            routes = dispatch[dispatch.index('namespace xam {'):dispatch.index('uint32_t NewEnumerator(')] + '\n}\n'
-            routes += 'namespace kernel { using namespace xam;\n'
-            routes += dispatch[dispatch.index('constexpr uint32_t kMsgInviteAccepted'):dispatch.index('// system\n\nXAM_EXPORT(0x280')]
-            put('award_dispatch.inc', routes + '\n}\n')
+                for key, unit in objects.items():
+                    work.check_syntax(key, unit)
+            put('award_dispatch.inc', award_dispatch(source(objects['xam/xam'])))
             put('award_wrapper.inc', body)
             harness = source(here/'hardware_awards_test.cpp')
             harness = harness[:harness.index('int main(')]
@@ -206,11 +174,9 @@ def check():
             harness = one(harness, 'void ReportMessage(uint32_t, uint32_t) { assert(false); }',
                           'void ReportMessage(uint32_t, uint32_t) { assert(!GAMMA_XGI_TEST_FIXED); }')
             test = put('context_check.cpp', harness + _TEST)
-            exe = tmp/'events.exe'
-            sp.run(cc + ['-I', str(tmp), '-UNDEBUG', '-DGAMMA_XGI_TEST_FIXED='+str(version), str(test), '-fuse-ld=lld',
-                         '-o', str(exe)], cwd=tmp, check=True)
-            sp.run([str(exe)], cwd=tmp, check=True, timeout=30)
-        assert not list(tmp.rglob('achievements.bin'))
+            work.run([work.build('events', cc + include(work.folder) + [f'-DGAMMA_XGI_TEST_FIXED={version}'], test)],
+                     timeout=30)
+        assert not list(work.folder.rglob('achievements.bin'))
 
 
 if __name__ == '__main__':

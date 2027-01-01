@@ -1,12 +1,10 @@
 """Use the existing GammaDDS directory, pins, signatures and DXT contracts on Vulkan."""
-def piece(t,a,b):
-    s=t.index(a)
-    return t[s:t.index(b,s+len(a))]
+from source_edit import part
 def implementation(here,source):
     skin=source(here/'ui/skins.h')
-    validate=piece(skin,'    gamma_mods::Pin base(path.parent_path()','    mips=std::min(UINT(target.MipLevels)')
-    catalog=piece(skin,'struct GammaSkins {','  template<class Cmd> void replace(')
-    lookup=piece(skin,'    bool candidate=false;','    auto& a=match->second;').replace('return;','return nullptr;')
+    validate=part(skin,'    gamma_mods::Pin base(path.parent_path()','    mips=std::min(UINT(target.MipLevels)')
+    catalog=part(skin,'struct GammaSkins {','  template<class Cmd> void replace(')
+    lookup=part(skin,'    bool candidate=false;','    auto& a=match->second;').replace('return;','return nullptr;')
     return '''#include "mods.hpp"
 namespace gamma_vkpc_dds {
 struct GammaSkin {

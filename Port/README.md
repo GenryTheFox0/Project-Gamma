@@ -91,6 +91,21 @@ py -3 -B tools/check_sources.py --workspace .\out --build-inputs
 & $gammaPython -B tools/test_particles.py
 ~~~
 
+### Native tests
+
+The **\*_test.py** and **\*_check.py** scripts in **native** and **native/next** and the **check_\*.py** scripts in **native/audit** compile single parts of the player and run them without starting the game. Build the player first, because they read its generated sources. Leave **GAMMA_EDITION** unset for the USA build.
+
+~~~powershell
+. .\tools\DevEnv.ps1
+$env:GAMMA_EDITION='europe'
+$env:GAMMA_TEST_DATA='D:\GammaTestData'
+& $gammaPython -B native/next/graphics_test.py --syntax
+~~~
+
+- **native/test_bench.py** holds the shared paths, compiler flags and temporary folders. **native/test_bench_test.py** and **native/gamma_edition_test.py** need no compiler and no game file. GitHub runs them with the snapshot and SDK checks (**.github/workflows/port-checks.yml**).
+- Some tests need private game files, which are never part of the repository. They are read from **GAMMA_TEST_DATA**, or from **Port/QA** if it is unset: **StaticCity/assets/data/xenon** (the disc folder with index.ind), **Awards/Gamma-PC.gdat** (the data package of a USA installation) and **Awards/catalogue.xdbf** (the award catalogue, which the ReadAwards.exe built by **native/audit/inspect_awards.py** exports).
+- **city_fix_test.py**, **doors_test.py** and **native_entries_test.py** need the USA files. **distance_test.py** needs the module xbox_dataset_slots, which is not in the repository. **hardware_tiles.py** needs the private icon native/assets/Gamma.ico. Copy it from Gamma/Assets in an installed game.
+
 ### Reproduce the 4:3 fix
 
 Select 800×600 and enter the opening factory. Look for fire and rising smoke behind the first rubble pile. Repeat on DX12, DX11 and Vulkan. For a comparison in a separate test process only, set **GAMMA_COMPARE_SPLIT_FX** to 1. Remove it before playing normally. The old widescreen canvas experiment is unnecessary.

@@ -7,34 +7,18 @@ the unmodified compiler failures for baseline comparison.
 from pathlib import Path
 import argparse
 import csv
-import ctypes
 from datetime import datetime
-import hashlib
 import json
-import os
-import subprocess as sp
 import sys
 
 sys.dont_write_bytecode=True
-here=Path(__file__).resolve().parents[1]
-root=here.parents[1]
-sdk=root/'build/_deps/hulk_xex_sdk-src/runtime'
-sys.path.insert(0,str(here))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from next import dx11pc, legacy_pc, legacy_pc_sm3, legacy_pc9_pack, legacy_pc9_textures
 
 
-def source(p):
-    return Path(p).read_text(encoding="utf-8-sig")
-
-
-def one(s,a,b):
-    if s.count(a)!=1:
-        raise RuntimeError(f'Unexpected marker {a[:72]} count {s.count(a)}')
-    return s.replace(a,b)
-
-
-def digest(p):
-    return hashlib.sha256(p.read_bytes()).hexdigest()
+from source_edit import digest,one,source
+from test_bench import (GENERATED,LINK,NATIVE as here,ROOT as root,RUNTIME as sdk,Scratch,compiler,include,
+                        low_priority)
 
 
 def verify(directory,mode,count):
@@ -57,8 +41,7 @@ def main():
     parser.add_argument('--raw',action='store_true')
     parser.add_argument('--only9',action='store_true')
     args=parser.parse_args()
-    if not ctypes.windll.kernel32.SetPriorityClass(ctypes.c_void_p(-1),sp.IDLE_PRIORITY_CLASS):
-        raise ctypes.WinError()
+    low_priority()
     job=args.candidate.resolve()
     archive=args.archive.resolve(strict=True)
     w=args.qa.resolve()/datetime.now().strftime('check-%Y%m%d-%H%M%S-%f')
@@ -68,24 +51,15 @@ def main():
           here/'next/street_shaders.inc',job/'shaders.cpp',job/'next_display.cpp',archive,
           archive.parent/'index.ind',sdk/'gpu/xenos_format.cpp']
     inputs={str(p):digest(p) for p in files if p.is_file()}
-    env=dict(os.environ,TEMP=str(w),TMP=str(w))
-    env.pop('GAMMA_COMPARE_OLD_GRID',None)
-    def put(n,s):
-        p=w/n
-        p.write_text(s,encoding='utf-8')
-        return p
-    def execute(command,directory=w):
-        run=sp.run(command,cwd=directory,env=env,stdout=sp.PIPE,stderr=sp.STDOUT,
-                   creationflags=sp.IDLE_PRIORITY_CLASS|sp.CREATE_NO_WINDOW,timeout=900)
-        message=run.stdout.decode(errors='replace').replace('\r\n','\n')
+    work=Scratch(w)
+    def execute(command,directory=work):
+        message=directory.run(command,timeout=900)
         with (w/'results.log').open('a',encoding='utf-8') as log:
             log.write(message)
-        print(message,end='',flush=True)
-        run.check_returncode()
 
     jobs={'gpu/shaders':job/'shaders.cpp','gpu/d3d12':job/'next_display.cpp'}
-    dx11pc.adapt(here,root,jobs,source,put,one)
-    legacy_pc.adapt(here,root,jobs,source,put,one)
+    dx11pc.adapt(here,root,jobs,source,work.put,one)
+    legacy_pc.adapt(here,root,jobs,source,work.put,one)
     d=source(jobs['gpu/d3d11'])
     code=d.split('const char* kPassHlsl = R"(',1)[1].split(')";',1)[0]
     passes=w/'passes'
@@ -95,12 +69,10 @@ def main():
     for i,(entry,ms,filt) in enumerate(variants):
         name=str(i)+('.vs' if entry=='vs' else '.ps')+'.hlsl'
         (passes/'hlsl'/name).write_text(f'#define MS {ms}\n#define FILTER {filt}\n#define {entry} main\n'+code,encoding='utf-8')
-    cc=[Path(os.environ['ProgramFiles'])/'LLVM/bin/clang++.exe','-Wno-everything','-O2','-std=gnu++20',
-        '-DHULK_XEX_STATIC_BUILTIN','-DNOMINMAX','-D_CRT_SECURE_NO_WARNINGS']
-    for include in [w,here,sdk,root/'build/_deps/imgui-src',root/'build/_deps/sdl3-src/include',
-                    root/'build/_deps/tomlplusplus-src/include',root/'source/xexrecomp_port',root/'source/xexrecomp_port/generated/game']:
-        cc+=['-I',include]
-    link=['-fuse-ld=lld','-Xlinker','/threads:1']
+    cc=[compiler(),'-Wno-everything','-O2','-std=gnu++20','-DHULK_XEX_STATIC_BUILTIN','-DNOMINMAX',
+        '-D_CRT_SECURE_NO_WARNINGS',*include(w,here,sdk,root/'build/_deps/imgui-src',root/'build/_deps/sdl3-src/include',
+        root/'build/_deps/tomlplusplus-src/include',root/'source/xexrecomp_port',GENERATED)]
+    link=[*LINK]
     probe=w/'probe.exe'
     execute(cc+['-fsyntax-only',jobs['gpu/d3d11']])
     execute(cc+[here/'next/legacy_pc_extract.cpp',jobs['gpu/shaders'],'-o',w/'extract.exe']+link)
@@ -121,12 +93,12 @@ def main():
                 sdk/'gpu/xenos_format.cpp','-o',w/'draw9.exe']+link+['-ld3d9','-luser32'])
     execute([w/'draw9.exe'])
     if not args.only9:
-        execute([probe,'sm4_0','sm4_1'],passes)
+        execute([probe,'sm4_0','sm4_1'],Scratch(passes))
         execute([probe,'sm4_0','sm4_1'])
         for mode in ('sm4_0','sm4_1'):
             verify(passes,mode,len(variants))
             verify(w,mode,total)
-    put('verified.json',json.dumps({'variants':total,'profiles':['sm3_0']+([] if args.only9 else ['sm4_0','sm4_1']),
+    work.put('verified.json',json.dumps({'variants':total,'profiles':['sm3_0']+([] if args.only9 else ['sm4_0','sm4_1']),
                                     'sha256':inputs},indent=2))
     print('PASS hardware checks, local proof',w/'verified.json')
 

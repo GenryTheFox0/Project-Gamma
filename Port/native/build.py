@@ -6,6 +6,7 @@ import hashlib, json, os, subprocess as sp, sys
 here = Path(__file__).resolve().parent
 from gamma_workspace import arguments, build_root
 import gamma_edition as edition
+from source_edit import digest, one, source
 root = build_root()
 build = root / 'build'
 sdk = build / '_deps/hulk_xex_sdk-src/runtime'
@@ -13,17 +14,6 @@ base = here / 'base'
 tmp = here / 'out'
 tmp.mkdir(exist_ok=True)
 os.environ['TEMP'] = os.environ['TMP'] = str(tmp)
-
-def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-def one(text, old, new):
-    if text.count(old) != 1:
-        raise RuntimeError(f'Expected exactly one instance of {old!r}, found {text.count(old)}')
-    return text.replace(old, new)
-
-def source(path):
-    return Path(path).read_text(encoding='utf-8-sig')
 
 def put(name, text):
     dst = tmp / name

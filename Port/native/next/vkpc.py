@@ -3,9 +3,7 @@
 Reuse the title shader translator, the same target signatures and the existing
 PC presentation service. Vulkan owns the device, command queue and swapchain.
 """
-def between(t,a,b):
-    s=t.index(a)
-    return t[s:t.index(b,s+len(a))]
+from source_edit import part
 
 def adapt(here,root,jobs,source,put,one):
     path=root/'build/_deps/hulk_xex_sdk-src/runtime/gpu/vulkan.cpp'
@@ -93,12 +91,12 @@ bool DispatchVulkanDesktopFrame(Backend& backend,const DesktopFrameView& image){
     v=one(v,'        dst.copied = -1;', '''        dst.copied = -1;
         dst.gamma_color=!src->depth && r.dst_format==6 && r.dst_faces==1;
         dst.gamma_frame=presents_;''')
-    filt=between(d12,'    const uint32_t fmt=uint32_t(t.format);','    uint32_t aniso = (min & 1) && mipped ? level : 0;')
+    filt=part(d12,'    const uint32_t fmt=uint32_t(t.format);','    uint32_t aniso = (min & 1) && mipped ? level : 0;')
     anchor='    uint32_t aniso = (min & 1) && mipped && aniso_ ? level : 0;'
     v=one(v,anchor,filt+anchor)
     v=one(v,'std::clamp(t.lod_bias / 32.0f,','std::clamp(t.lod_bias / 32.0f - (material ? 0.375f : 0.0f),')
     # Pixel-space alignment of texture resolves and R/G/B/A piecewise transfer.
-    gamma=between(d12,'    static const bool gamma_decode =','    // the source factor of colour 0')
+    gamma=part(d12,'    static const bool gamma_decode =','    // the source factor of colour 0')
     v=one(v,'    if (!BindConstants(s, c)) return;', '''    c.input_shift=0;
     for(uint32_t slot=0;slot<std::min<size_t>(32,ps_info.textures.size());++slot){
         const auto& binding=ps_info.textures[slot];
@@ -115,7 +113,7 @@ bool DispatchVulkanDesktopFrame(Backend& backend,const DesktopFrameView& image){
         c.resolve_shift=(resolved->scale-1.f)*.5f;
     }
 '''+gamma+'    if (!BindConstants(s, c)) return;')
-    alias=between(d12,'static bool GammaParticlePass(const State& s) {','Target* D3D12Backend::ColorTarget(')
+    alias=part(d12,'static bool GammaParticlePass(const State& s) {','Target* D3D12Backend::ColorTarget(')
     anchor='Target* VulkanBackend::ColorTarget(const State& s, uint32_t i, uint32_t height) {'
     v=one(v,anchor,alias+anchor+'''
     if(i==0 && GammaParticlePass(s))return EnsureTarget(Edram{1024,0,1,GammaParticlePitch(s)},false,GammaParticlePitch(s),GammaParticleHeight(s));''')
@@ -139,10 +137,10 @@ bool DispatchVulkanDesktopFrame(Backend& backend,const DesktopFrameView& image){
     v=one(v,'{"resolve", "resolve", "resolve", "blit"}','{"resolve", "resolve", "resolve", "blit", "resolve"}')
     anchor='    auto module = [&](const std::string& src, const wchar_t* profile) {'
     v=one(v,anchor,'    if(p==Pass::Skyline)defs+="#define GAMMA_SKYLINE 1\\n";\n'+anchor)
-    skyline=between(d12,'#elif defined(GAMMA_SKYLINE)','#else\n    float4 c = img.Load(int3(at, 0));')
+    skyline=part(d12,'#elif defined(GAMMA_SKYLINE)','#else\n    float4 c = img.Load(int3(at, 0));')
     anchor='#else\n    float4 c = img.Load(int3(at, 0));'
     v=one(v,anchor,skyline+anchor)
-    ramp=between(d12,'float DisplayValue(uint index, uint shift) {','#endif')
+    ramp=part(d12,'float DisplayValue(uint index, uint shift) {','#endif')
     v=one(v,'uint4 swz; float4 colour; };','''uint4 swz; float4 colour;
 #if FILTER
     uint4 display_ramp[64];

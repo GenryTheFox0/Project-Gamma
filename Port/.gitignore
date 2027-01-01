@@ -26,3 +26,4 @@ SDK/Symbols/*.tsv
 .env*
 /out/
 /out-eu/
+/QA/

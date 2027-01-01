@@ -76,22 +76,13 @@ XAM_EXPORT(0x34, NetDll_XNetCleanup) { return 0; }''', '')
 
 def _check():
     """Run after overlays. Local UDP readiness check, no connect or send."""
-    import os
-    import shutil
-    import subprocess
-    import tempfile
+    from source_edit import one, source
+    from test_bench import NATIVE, RUNTIME, compiler, include, overlay, scratch
 
-    def one(text, old, new):
-        assert text.count(old) == 1, old
-        return text.replace(old, new)
-
-    here = Path(__file__).resolve().parent
-    from gamma_workspace import build_root
-    sdk = build_root() / 'build/_deps/hulk_xex_sdk-src/runtime'
-    net = (here / 'out/net.cpp').read_text(encoding='utf-8-sig')
+    net = source(overlay('net.cpp'))
     if 'NetDll_WSAEventSelect' not in net:
         net = adapt(net, one)
-    objs = (here / 'out/pc_objects.cpp').read_text(encoding='utf-8-sig')
+    objs = source(overlay('pc_objects.cpp'))
     # Keep the actual guest handle table, event dispatcher, socket table and
     # all tested handlers. Skip the game's loader and thread registration.
     code = net[:net.index('namespace kernel {')]
@@ -184,13 +175,9 @@ int main() {
     std::puts("PASS XNet params, debug NIC, offline results, Winsock events, cancellation and close");
 }
 '''
-    clang = shutil.which('clang++.exe') or r'C:\Program Files\LLVM\bin\clang++.exe'
-    with tempfile.TemporaryDirectory(prefix='gamma-net-') as tmp:
-        exe = Path(tmp) / 'check.exe'
-        subprocess.run([clang, '-std=c++20', '-O2', '-D_CRT_SECURE_NO_WARNINGS', '-fuse-ld=lld',
-                        '-I', sdk, '-I', here, '-x', 'c++', '-', '-lws2_32', '-o', exe],
-                       cwd=tmp, input=code.encode(), check=True, env=dict(os.environ, TEMP=tmp, TMP=tmp))
-        subprocess.run([exe], cwd=tmp, check=True, timeout=8)
+    flags = [compiler(), '-std=c++20', '-O2', '-D_CRT_SECURE_NO_WARNINGS', *include(RUNTIME, NATIVE), '-lws2_32']
+    with scratch('gamma-net-') as work:
+        work.run([work.build('check', flags, code=code)], timeout=8)
 
 
 if __name__ == '__main__':

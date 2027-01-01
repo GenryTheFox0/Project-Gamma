@@ -1,44 +1,23 @@
 """Isolated Windows command tests. No game, display, driver, or shared build output."""
-from pathlib import Path
-import os
-import shutil
-import subprocess
-import tempfile
 from host_commands import _lock_refresh, _ordered_uploads, _native_batch, _native_setup
-
-here = Path(__file__).resolve().parent
-sdk = here.parents[1] / 'build/_deps/hulk_xex_sdk-src/runtime'
+from source_edit import one, part, source
+from test_bench import NATIVE, RUNTIME, compiler, include, overlay, scratch, title_function, title_unit
 
 
 def src(name):
-    return (here / name).read_text(encoding='utf-8-sig')
-
-
-def part(text, start, end):
-    a = text.index(start)
-    return text[a:text.index(end, a)]
-
-
-def one(text,old,new):
-    if text.count(old)!=1:
-        raise RuntimeError(f'Expected unique marker {old!r}')
-    return text.replace(old,new)
+    return source(NATIVE / name)
 
 
 def run_test(code):
-    clang = shutil.which('clang++.exe') or r'C:\Program Files\LLVM\bin\clang++.exe'
-    with tempfile.TemporaryDirectory(prefix='gamma-commands-') as tmp:
-        exe = Path(tmp) / 'test.exe'
-        subprocess.run([clang, '-std=c++20', '-O2', '-ffp-contract=off', '-fno-strict-aliasing',
-                        '-D_CRT_SECURE_NO_WARNINGS', '-DHULK_XEX_STATIC_BUILTIN', '-fuse-ld=lld',
-                        '-I', sdk, '-I', sdk/'gpu', '-I', here, '-x', 'c++', '-', '-o', exe],
-                       cwd=tmp, input=code.encode(), check=True, env=dict(os.environ, TEMP=tmp, TMP=tmp))
-        subprocess.run([exe], cwd=tmp, check=True, timeout=30)
+    flags = [compiler(), '-std=c++20', '-O2', '-ffp-contract=off', '-fno-strict-aliasing',
+             '-D_CRT_SECURE_NO_WARNINGS', '-DHULK_XEX_STATIC_BUILTIN', *include(RUNTIME, RUNTIME / 'gpu', NATIVE)]
+    with scratch('gamma-commands-') as work:
+        work.run([work.build('test', flags, code=code)], timeout=30)
 
 
 def immediate():
-    d = src('out/d3d9.cpp')
-    q = src('out/pc_queue.cpp')
+    d = source(overlay('d3d9.cpp'))
+    q = source(overlay('pc_queue.cpp'))
     # Real CopyDraw and playback/ownership code. Substitute the host input
     # pointer and capture the order of the renderer's synchronous Draw calls.
     code = r'''
@@ -153,7 +132,7 @@ int main(){
 
 
 def ordered_uploads():
-    q = _ordered_uploads(src('out/pc_queue.cpp'),one)
+    q = _ordered_uploads(source(overlay('pc_queue.cpp')),one)
     # Exercise the generated queue's allocation, pending batch and refresh
     # execution code. A CPU sink records the draw/fence boundaries.
     code = r'''
@@ -299,26 +278,22 @@ bool IsCommitted(uint32_t p){return p<0x60000;}
 bool InPhysical(uint32_t p){return p>=kPhysical64k;}
 void Unwatch(uint32_t,uint32_t){std::abort();}
 '''
-    code += part(src('out/pc_memory.cpp'),'uint32_t PhysicalFromVirtual(uint32_t va) {','// Write tracking')
+    code += part(source(overlay('pc_memory.cpp')),'uint32_t PhysicalFromVirtual(uint32_t va) {','// Write tracking')
     code += '\n}\n'
     code += src('host_commands.upload.inc')
     code += src('host_commands.present.inc')
-    tree = here.parents[1] / 'source/xexrecomp_port/generated/game'
     for index, names in [(63,['8287BCB0','82873630','82874AF8']),
                          (64,['8287E4C0','8287EF10','8287F188','8287F228','8287F2C0','8287F628',
                               '82884E30','8288BFE8','8288CE50','8288BC48','82885CC8','828971F8',
                               '828802D0','828829C8','8287EE18','828867E0','82886648',
                               '82884C70','82884D20','828869C0']),
                          (65,['828A0960'])]:
-        data = (tree / f'ppc_recomp.{index}.cpp').read_text(encoding='utf-8-sig')
+        data = title_unit(index)
         if index==64:
             i=data.index('static void local_sub_828AB210(PPCContext& __restrict ctx, uint8_t* base) {')
             code+=data[data.rindex('#define PPC_SPILL',0,i):data.index('#undef PPC_RELOAD',i)+len('#undef PPC_RELOAD')]+'\n'
         for addr in names:
-            i = data.index('PPC_FUNC(__imp__sub_'+addr+')')
-            start = data.rindex('#define PPC_SPILL',0,i)
-            end = data.index('PPC_WEAK_FUNC(sub_'+addr,i)
-            reference = data[start:end].replace('__imp__sub_', 'sub_')
+            reference = title_function(data, addr).replace('__imp__sub_', 'sub_')
             code += reference
             if addr=='8288BC48':
                 code+=_lock_refresh(reference,one).replace('PPC_FUNC(sub_8288BC48)','PPC_FUNC(nativeLock)')

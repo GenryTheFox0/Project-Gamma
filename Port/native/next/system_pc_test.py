@@ -3,30 +3,16 @@
 python -B next/system_pc_test.py --baseline <PC-Next> --work <private test folder>
 The input directory is read-only. No title image, profile or game is run.
 """
-import argparse
-import ctypes
+from pathlib import Path
 import hashlib
 import json
-import os
-from pathlib import Path
 import re
-import subprocess as sp
-import system_pc
+import sys
 
-
-def source(path):
-    return path.read_text(encoding="utf-8-sig")
-
-
-def one(text, old, new):
-    if text.count(old) != 1:
-        raise RuntimeError(f'Unexpected marker {old!r}: {text.count(old)}')
-    return text.replace(old, new)
-
-
-def section(text, start, stop):
-    begin = text.index(start)
-    return text[begin:text.index(stop, begin)]
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from next import system_pc
+from source_edit import digest, one, part as section, source
+from test_bench import (NATIVE, ROOT, WINDOWS_1803, adapter_flags, low_priority, overlay_arguments, private_work)
 
 
 def title(here, ref, jobs, hits):
@@ -93,46 +79,10 @@ def harness(here, header, baseline):
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--baseline', type=Path, required=True)
-    parser.add_argument('--work', type=Path, required=True)
-    parser.add_argument('--skip-syntax', action='store_true')
-    args = parser.parse_args()
-    here = Path(__file__).resolve().parents[1]
-    root = here.parents[1]
-    build = root / 'build'
-    sdk = build / '_deps/hulk_xex_sdk-src/runtime'
-    baseline = args.baseline.resolve(strict=True)
-    work = args.work.resolve()
-    if work == baseline or baseline in work.parents or root == work or root in work.parents:
-        raise RuntimeError('Choose a separate QA output folder')
-    work.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, TEMP=str(work), TMP=str(work))
-    if not ctypes.windll.kernel32.SetPriorityClass(ctypes.c_void_p(-1), sp.IDLE_PRIORITY_CLASS):
-        raise ctypes.WinError()
-
-    def put(name, text):
-        output = work / name
-        output.write_bytes(text.encode('utf-8'))
-        return output
-
-    def run(args, timeout=180):
-        child = sp.run(args, cwd=work, env=env, timeout=timeout, capture_output=True,
-                       creationflags=sp.IDLE_PRIORITY_CLASS | sp.CREATE_NO_WINDOW)
-        if child.returncode or child.stderr:
-            print(child.stderr.decode(errors='replace')[:8000], flush=True)
-        child.check_returncode()
-        return child.stdout
-
-    plan = json.loads(run(['ninja', '-C', build, '-t', 'compdb', '-x']))
-    def flags(name):
-        suffix = 'ppc_recomp.' + name[3:] if name.startswith('ppc') else name
-        job = next(item for item in plan if 'HulkXexNative.dir/' in item['output'] and
-                   item['output'].endswith('/' + suffix + '.cpp.obj'))
-        cmd = job['command'].split(' -MD -MT ')[0].split()
-        return cmd + [
-            '-I', str(here / 'base'), '-I', str(here), '-I', str(here / 'ui'),
-            '-I', str(here / 'base/ui'), '-I', str(here / 'base/mods'), '-I', str((sdk / name).parent)]
+    args = overlay_arguments(__doc__).parse_args()
+    here = NATIVE
+    baseline, work = private_work(args.baseline, args.work)
+    low_priority()
 
     previous = {'ppc'+p.stem.split('_')[-1]: p for p in baseline.glob('linked_unit_*.cpp')}
     previous.update({'ppc26': baseline / 'pc_endpoint.cpp', 'kernel/xboxkrnl': baseline / 'host64_system.cpp',
@@ -140,7 +90,7 @@ def main():
     if len(previous) != 22:
         raise RuntimeError('Expected the 20 linked USA units plus both runtime providers')
     candidate = previous.copy()
-    hits = system_pc.adapt(here, root, candidate, source, put, one)
+    hits = system_pc.adapt(here, ROOT, candidate, source, work.put, one)
     contract = json.loads(source(here / 'desktop_services.json'))
     removed = {contract[i][2] for i in hits}
     if sum(hits.values()) != 347 or len(hits) != 82 or hits[134] != 2 or hits[135] != 1:
@@ -151,36 +101,32 @@ def main():
         text = source(path)
         if key.startswith('ppc'):
             remaining.update(re.findall(r'\bGammaApi_(\w+)\b', text))
-        if path != previous[key] and not args.skip_syntax:
-            run(flags(key) + ['-fsyntax-only', path])
+        if path != previous[key] and args.syntax:
+            work.check_syntax(key, path)
             checked_units.append(key)
-            print('syntax', key, '0', flush=True)
     if remaining & removed or not system_pc.EXCEPTIONS <= remaining:
         raise RuntimeError('Incomplete PC direct linkage')
     print('PASS 82 removed ABI targets, 5 preserved diagnostic paths', flush=True)
-    cc = flags('kernel/xboxkrnl') + ['-UNDEBUG', '-DGAMMA_MEMORY_PROBE=1',
-                                     '-D_WIN32_WINNT=0x0A00', '-DNTDDI_VERSION=0x0A000005']
+    cc = adapter_flags('kernel/xboxkrnl') + ['-DGAMMA_MEMORY_PROBE=1', *WINDOWS_1803]
     results, symbols = {}, {}
     nm = Path(cc[0]).with_name('llvm-nm.exe')
     dump = Path(cc[0]).with_name('llvm-objdump.exe')
     for version, jobs in [('reference', previous), ('direct', candidate)]:
         fragments, header = title(here, previous, jobs, hits)
         obj = work / (version + '_usa.obj')
-        run(flags('ppc0') + ['-c', put(version + '_usa.cpp', fragments), '-o', obj])
+        work.run(adapter_flags('ppc0') + ['-c', work.put(version + '_usa.cpp', fragments), '-o', obj])
         if nm.exists():
-            imports = run([nm, '-u', obj]).decode()
-            put(version + '_symbols.txt', imports)
+            imports = work.run([nm, '-u', obj], quiet=True)
+            work.put(version + '_symbols.txt', imports)
             symbols[version] = imports.count('GammaApi_')
             if symbols[version] != (82 if version == 'reference' else 0):
                 raise RuntimeError('Unexpected machine-code references to ABI adapters')
             print(version, 'USA object ABI references', symbols[version], flush=True)
-        code = put(version + '_probe.cpp', harness(here, header, baseline))
-        exe = work / (version + '_probe.exe')
+        code = work.put(version + '_probe.cpp', harness(here, header, baseline))
         mode = ['-DGAMMA_TEST_PC_DELAY'] if version == 'direct' else []
-        run(cc + mode + [code, obj, jobs['kernel/xboxkrnl'], jobs['kernel/rtl'], '-fuse-ld=lld',
-                         '-Xlinker', '/threads:1', '-o', exe])
+        exe = work.build(version + '_probe', cc + mode, code, obj, jobs['kernel/xboxkrnl'], jobs['kernel/rtl'])
         if dump.exists() and version == 'direct':
-            imports = run([dump, '-p', exe]).decode(errors='replace')
+            imports = work.run([dump, '-p', exe], quiet=True)
             windows = ('CreateWaitableTimerExW', 'SetWaitableTimer', 'SwitchToThread',
                        'SystemTimeToFileTime', 'FileTimeToSystemTime')
             if not all(name in imports for name in windows):
@@ -188,7 +134,7 @@ def main():
             symbols['windows'] = windows
         for extra in ([[]] if version == 'reference' else [[], ['by-address']]):
             kind = extra[0] if extra else version
-            report = json.loads(run([exe] + extra, timeout=30))
+            report = json.loads(work.run([exe] + extra, timeout=30, quiet=True))
             values = (work / 'memory_values.bin').read_bytes()
             if len(values) != report['samples'] * 4:
                 raise RuntimeError('Partial trace ' + kind)
@@ -197,10 +143,10 @@ def main():
             print(kind, results[kind], flush=True)
     if not results['reference'] == results['direct'] == results['by-address']:
         raise RuntimeError('Observable execution changed')
-    put('comparison.json', json.dumps(dict(results=results, hits=hits, syntax=checked_units, symbols=symbols,
-        output_sha256={k: hashlib.sha256(p.read_bytes()).hexdigest() for k, p in candidate.items()
+    work.put('comparison.json', json.dumps(dict(results=results, hits=hits, syntax=checked_units, symbols=symbols,
+        output_sha256={k: digest(p) for k, p in candidate.items()
                        if p != previous[k]},
-        input_sha256={k: hashlib.sha256(p.read_bytes()).hexdigest() for k, p in previous.items()}), indent=2))
+        input_sha256={k: digest(p) for k, p in previous.items()}), indent=2))
     print('PASS 82 USA entry points, 13 full caller fragments, memory lifetimes, timers, strings, UTC and stack arguments')
 
 

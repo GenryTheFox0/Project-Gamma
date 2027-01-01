@@ -1,16 +1,14 @@
+"""Compare the offline start-up of the title with its original network start-up."""
 from pathlib import Path
-import json,re,subprocess as sp,sys,tempfile
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import build
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from next.offline import specialize,START
+from source_edit import one,source
+from test_bench import overlay,scratch,title_function,unit_flags
 
-def get(text,number):
-    a=text.index('PPC_FUNC(__imp__sub_'+number+') {')
-    return text[text.rindex('#define PPC_SPILL',0,a):text.index('\nPPC_WEAK_FUNC',a)]+'\n'
-
-article=build.source(build.tmp/'linked_unit_26.cpp')
-messages=build.source(build.tmp/'api_xam_xam.cpp')
-pc,profile=specialize(article,messages,build.one)
+article=source(overlay('linked_unit_26.cpp'))
+messages=source(overlay('api_xam_xam.cpp'))
+pc,profile=specialize(article,messages,one)
 f=profile.index('    if(a[0]==0xFCu){')
 end=profile.index('    if (a[0]==0xFB',f)
 program=r'''
@@ -45,10 +43,10 @@ void GammaApi_XMsgInProcessCall(PPCContext& c,uint8_t*){
 }
 '''
 for addr in START:
-    program+=get(article,addr).replace('__imp__sub_','ref_')
-    program+=get(pc,addr)
+    program+=title_function(article,addr).replace('__imp__sub_','ref_')
+    program+=title_function(pc,addr)
 for addr in ['824C1FA0','824C1D80']:
-    program+=get(pc,addr)
+    program+=title_function(pc,addr)
 program+=r'''
 int main(){
     std::array<uint8_t,65536> mem{};
@@ -76,11 +74,5 @@ int main(){
     std::puts("PASS 8192 startup pairs, 0 module probes, offline logon/device/friends and unaffected XGI routes");
 }
 '''
-plan=json.loads(sp.check_output(['ninja','-C',build.build,'-t','compdb','-x']))
-item=next(v for v in plan if v['output'].endswith('/runtime/xam/xam.cpp.obj') and 'HulkXexNative.dir/' in v['output'])
-cc=item['command'].split(' -MD -MT ')[0].split()
-with tempfile.TemporaryDirectory() as temp:
-    exe=Path(temp)/'offline.exe'
-    sp.run(cc+['-UNDEBUG','-x','c++','-','-o',str(exe),'-Xlinker','/threads:1'],cwd=build.build,input=program.encode(),check=True,creationflags=sp.IDLE_PRIORITY_CLASS|sp.CREATE_NO_WINDOW)
-    test=sp.run([exe],cwd=temp,check=True,capture_output=True,timeout=10,creationflags=sp.IDLE_PRIORITY_CLASS|sp.CREATE_NO_WINDOW)
-    print(test.stdout.decode().strip())
+with scratch('offline-') as work:
+    work.run([work.build('offline',unit_flags('xam/xam'),code=program)],timeout=10)

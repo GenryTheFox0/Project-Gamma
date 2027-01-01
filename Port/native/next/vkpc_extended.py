@@ -1,7 +1,5 @@
 """Vulkan ownership of GAMMA panel art, pause overlays and displayed screenshots."""
-def piece(s,a,b):
-    start=s.index(a)
-    return s[start:s.index(b,start+len(a))]
+from source_edit import part
 
 def panels(here,v,d12,source,one):
     anchor='#include "gpu/backend.h"'
@@ -41,7 +39,7 @@ def panels(here,v,d12,source,one):
         tex=tex->gamma_image;
         swizzle=kIdentitySwizzle;
     }else if (tex && tex->swap) tex = tex->swap;''')
-    icon=piece(d12,'uintptr_t D3D12Backend::AwardIcon(uint32_t image) {','    if(!tex.res)return 0;')
+    icon=part(d12,'uintptr_t D3D12Backend::AwardIcon(uint32_t image) {','    if(!tex.res)return 0;')
     icon=icon.replace('D3D12Backend::','VulkanBackend::').replace('    const auto index=UINT(award_views_.size()+1);','    using Microsoft::WRL::ComPtr;')
     icon+='''    if(!tex.img.image || !tex.img.view)return 0;
     auto descriptor=ImGui_ImplVulkan_AddTexture(linear_,tex.img.view,kReadOnly);
@@ -58,7 +56,7 @@ def panels(here,v,d12,source,one):
 
 def photo(here,v,d12,source,one):
     # Reuse the desktop grade and nine-tap cubic reconstruction verbatim.
-    hlsl=piece(d12,'#if FILTER\n// Four weights per axis.','float4 ps(O i) : SV_Target {')
+    hlsl=part(d12,'#if FILTER\n// Four weights per axis.','float4 ps(O i) : SV_Target {')
     v=one(v,'float4 resolve(O i) : SV_Target {',hlsl+'float4 resolve(O i) : SV_Target {')
     v=one(v,'    uint4 display_ramp[64];','    uint4 display_ramp[64];\n    float4 photoGrade;\n    float4 photoOptions;')
     v=one(v,'    float4 c = img.SampleLevel(ls, i.uv / size, 0);','''    float4 c;
@@ -67,7 +65,7 @@ def photo(here,v,d12,source,one):
     anchor='    if(opts.x>1.0)c.rgb=float3(DisplayChannel(c.r,0),DisplayChannel(c.g,10),DisplayChannel(c.b,20));'
     v=one(v,anchor,anchor+'\n    if(photoOptions.x>0.5)c=EotGrade(c,i.uv,rect,photoGrade,photoOptions.z);')
     v=one(v,'    uint32_t ramp[256]{};','    uint32_t ramp[256]{};\n    float grade[4]{},photo[4]{};')
-    setup=piece(d12,'    display_.rect[0]=display_.rect[1]=0.f;','    D3D12_GPU_VIRTUAL_ADDRESS addr = UploadConstants(&display_,sizeof(display_));')
+    setup=part(d12,'    display_.rect[0]=display_.rect[1]=0.f;','    D3D12_GPU_VIRTUAL_ADDRESS addr = UploadConstants(&display_,sizeof(display_));')
     v=one(v,'    c.swizzle[0] = swizzle;',setup.replace('display_.','c.')+'    c.swizzle[0] = swizzle;')
     anchor='    VkViewport vp{(swap_w_ - vw) / 2, (swap_h_ - vh) / 2, vw, vh, 0, 1};'
     v=one(v,anchor,anchor+'''

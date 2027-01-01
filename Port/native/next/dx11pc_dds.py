@@ -1,16 +1,14 @@
 """Optional GammaDDS support for native D3D11 textures. Apply after dx11pc."""
-def between(text,start,stop):
-    at=text.index(start)
-    return text[at:text.index(stop,at+len(start))]
+from source_edit import part
 
 def port(here,source):
     # Reuse the production loader's archive signatures, enabled mod order,
     # directory pins, format/size policy and header validation verbatim.
     src=source(here/'ui/skins.h')
-    head=between(src,'#include "paths.h"','  std::array<D3D12_PLACED')
-    verify=between(src,'    gamma_mods::Pin base(path.', '    mips=std::min')
-    registry=between(src,'struct GammaSkins {','  template<class Cmd> void replace')
-    lookup=between(src,'    if(!src||!target||w<128','    auto& a=match->second;')
+    head=part(src,'#include "paths.h"','  std::array<D3D12_PLACED')
+    verify=part(src,'    gamma_mods::Pin base(path.', '    mips=std::min')
+    registry=part(src,'struct GammaSkins {','  template<class Cmd> void replace')
+    lookup=part(src,'    if(!src||!target||w<128','    auto& a=match->second;')
     return head.replace('namespace gamma_pc {','namespace gamma_dx11_mods {')+'''
   std::vector<uint8_t> upload;
   std::array<UINT,15> offsets{}, pitches{};

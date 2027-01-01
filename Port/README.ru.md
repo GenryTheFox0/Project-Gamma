@@ -90,6 +90,21 @@ py -3 -B tools/check_sources.py --workspace .\out --build-inputs
 & $gammaPython -B tools/test_particles.py
 ~~~
 
+### Тесты отдельных частей
+
+Скрипты **\*_test.py** и **\*_check.py** в **native** и **native/next**, а также **check_\*.py** в **native/audit** компилируют отдельные части игры и проверяют их без запуска самой игры. Сначала собери игру: тесты читают созданные при сборке исходники. Для версии USA не задавай **GAMMA_EDITION**.
+
+~~~powershell
+. .\tools\DevEnv.ps1
+$env:GAMMA_EDITION='europe'
+$env:GAMMA_TEST_DATA='D:\GammaTestData'
+& $gammaPython -B native/next/graphics_test.py --syntax
+~~~
+
+- Общие пути, флаги компилятора и временные папки находятся в **native/test_bench.py**. Для **native/test_bench_test.py** и **native/gamma_edition_test.py** не нужны ни компилятор, ни файлы игры. GitHub запускает их вместе с проверкой контрольных сумм и SDK (**.github/workflows/port-checks.yml**).
+- Части тестов нужны личные файлы игры, которых нет в репозитории. Они берутся из папки **GAMMA_TEST_DATA**, а если она не задана, из **Port/QA**: **StaticCity/assets/data/xenon** (папка диска с index.ind), **Awards/Gamma-PC.gdat** (пакет данных установленной версии USA) и **Awards/catalogue.xdbf** (каталог наград, его создаёт ReadAwards.exe, который собирает **native/audit/inspect_awards.py**).
+- Для **city_fix_test.py**, **doors_test.py** и **native_entries_test.py** нужны файлы версии USA. Для **distance_test.py** нужен модуль xbox_dataset_slots, которого нет в репозитории. Для **hardware_tiles.py** нужна личная иконка native/assets/Gamma.ico. Скопируй её из папки Gamma/Assets установленной игры.
+
 ### Как проверить исправление 4:3
 
 Выбери 800×600 и дойди до первой кучи обломков на заводе. За ней должны быть видны огонь и поднимающийся дым. Повтори проверку на DX12, DX11 и Vulkan. В отдельном тестовом процессе можно выставить **GAMMA_COMPARE_SPLIT_FX** в 1 для сравнения. Перед обычной игрой убери эту переменную.

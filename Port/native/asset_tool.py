@@ -11,7 +11,7 @@ objs=build/'CMakeFiles/HulkXexNative.dir/_deps/hulk_xex_sdk-src/runtime'
 out=here/'out'
 # Each edition needs its own importer in the setup.
 name='PrepareAssets-Europe' if edition.EUROPE else 'PrepareAssets'
-def generate():
+def generate(extra=''):
     data=(here/'pcdata.inc').read_text(encoding="utf-8")
     sig=(here/edition.PROFILE['pack']).read_text().strip()
     if len(sig)!=64:raise RuntimeError('No verified PC pack digest')
@@ -35,7 +35,7 @@ def generate():
        hash(raw)!="GAMMA_TITLE_DIGEST")return 3;
     xex::Image image;std::string error;Bytes blob;
     if(!image.Load(raw,error)||!encode(image,blob)||hash(blob)!=expected)return 4;
-    HANDLE h=CreateFileW(output.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+'''+extra+'''    HANDLE h=CreateFileW(output.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
     if(h==INVALID_HANDLE_VALUE)return 5;
     DWORD wrote=0;
     bool ok=WriteFile(h,blob.data(),DWORD(blob.size()),&wrote,nullptr)&&wrote==blob.size()&&FlushFileBuffers(h);
@@ -46,10 +46,10 @@ int wmain(int argc,wchar_t**argv){
     try{return argc==3?gamma_data::prepare(argv[1],argv[2]):1;}catch(...){return 9;}
 }
 ''').replace('GAMMA_PACKAGE_DIGEST',sig).replace('GAMMA_TITLE_DIGEST',edition.PROFILE['xex'])
-def compile():
+def compile(name=name,extra=''):
     out.mkdir(exist_ok=True)
     source=out/(name+'.cpp')
-    source.write_text(generate(),encoding='utf-8')
+    source.write_text(generate(extra),encoding='utf-8')
     folders=[here/'base',here]
     if edition.EUROPE:
         stage=edition.Stage(root,out)

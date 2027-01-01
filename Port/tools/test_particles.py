@@ -1,13 +1,10 @@
 """Compile and exercise the exact particle guard emitted by all three PC renderers."""
 from pathlib import Path
-import tempfile, os, sys, subprocess
-source_dir=Path(__file__).resolve().parents[1]/'native'
-sys.path.insert(0,str(source_dir))
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'native'))
 from gamma_fx import alias_fx
-
-def one(code,old,new):
-    assert code.count(old)==1,old
-    return code.replace(old,new)
+from source_edit import one
+from test_bench import NATIVE,compiler,scratch
 
 color='Target* D3D12Backend::ColorTarget(const State& s, uint32_t i, uint32_t height) {'
 depth='Target* D3D12Backend::DepthTarget(const State& s, uint32_t height) {'
@@ -16,7 +13,7 @@ scale='    b.scale = b.rt ? b.rt->scale : ds->scale;'
 emitted=alias_fx('\n'.join((color,depth,sample,scale)),one)
 guard=emitted[:emitted.index(color)]
 for file,count in [('gamma_fx.py',2),('next/dx11pc.py',2),('next/vkpc.py',2),('next/skyline.py',1)]:
-    src=(source_dir/file).read_text(encoding='utf-8-sig')
+    src=(NATIVE/file).read_text(encoding='utf-8-sig')
     if src.count('GammaParticlePitch(s),GammaParticleHeight(s)')!=count:
         raise RuntimeError(f'{file}: check all color/depth bindings')
 
@@ -62,15 +59,8 @@ int main(int argc,char**){
     s=wide; s.height=384; assert(!GammaParticlePass(s));
 }
 """
-with tempfile.TemporaryDirectory(prefix="gamma-fx-") as directory:
-    work=Path(directory)
-    unit=work/'particles.cpp'
-    binary=work/'particles.exe'
-    unit.write_text(test,encoding='utf-8')
-    subprocess.run(['clang++','-std=c++20','-D_CRT_SECURE_NO_WARNINGS','-UNDEBUG',unit,'-o',binary],check=True)
-    env=os.environ.copy()
-    env.pop('GAMMA_COMPARE_SPLIT_FX',None)
-    subprocess.run([binary],check=True,env=env)
-    env['GAMMA_COMPARE_SPLIT_FX']='1'
-    subprocess.run([binary,'disabled'],check=True,env=env)
+with scratch('gamma-fx-') as work:
+    binary=work.build('particles',[compiler(),'-std=c++20','-D_CRT_SECURE_NO_WARNINGS'],work.put('particles.cpp',test))
+    work.run([binary])
+    work.run([binary,'disabled'],env={'GAMMA_COMPARE_SPLIT_FX':'1'})
 print('Passed 4:3 and 16:9 particles, unrelated surfaces and comparison switch.')
