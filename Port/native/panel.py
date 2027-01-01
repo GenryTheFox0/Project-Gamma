@@ -1,4 +1,5 @@
 import os
+from renderer_text import photo_presets
 def panel(s,one):
     s=one(s,'    bool capture_swap_ = false,photo_loop_=false;','    int preset_view_=-1;\n    bool capture_swap_ = false,photo_loop_=false;')
     s=one(s,'        auto p=photo::Get();','''        auto p=preset_view_>=0 ? photo::Preset(unsigned(preset_view_)) : photo::Get();
@@ -15,16 +16,7 @@ def panel(s,one):
         vp.Width=std::round(46*a.scale);
         vp.Height=std::round(62*a.scale);
     }''')
-    s=one(s,'    RenderUi();\n    // QA must see','''    if(photo::Visible() && resolved!=resolved_.end() && resolved->second.res){
-        auto& view=resolved->second;
-        for(int i=0;i<7;++i){
-            preset_view_=i;
-            BlitToSwap(view.res.Get(),view.state,view.format,ComponentMapping(t),
-                       uint32_t(std::ceil(view.width*view.scale)),uint32_t(std::ceil(view.height*view.scale)));
-        }
-        preset_view_=-1;
-    }
-    RenderUi();
+    s=one(s,'    RenderUi();\n    // QA must see',photo_presets('res','view.res.Get(),view.state,view.format,ComponentMapping(t)')+'''    RenderUi();
     // QA must see''')
     if os.getenv('GAMMA_TEST_PHOTO'):
         s=one(s,'    RenderUi();\n    // QA must see','''    RenderUi();

@@ -1,4 +1,5 @@
 """Use after desktop_link and next.memory_objects, before next.offline."""
+from source_edit import replace_section
 
 _API = '''
 namespace mem {
@@ -10,11 +11,6 @@ uint32_t SystemAddress(const uint8_t* data);
 
 
 def adapt(here, jobs, source, put, one):
-    def replace_section(text, start, stop, new):
-        begin = text.index(start)
-        end = text.index(stop, begin)
-        return one(text, text[begin:end], new.rstrip() + '\n\n')
-
     memory = source(jobs['kernel/memory'])
     # Map the arenas inside the reviewed Windows address layout. Only the
     # original compiler-facing physical views and stack/data windows remain.

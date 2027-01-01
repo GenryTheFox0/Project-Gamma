@@ -9,6 +9,7 @@ The five trap / exception paths that inspect such a frame remain unchanged.
 from collections import Counter
 import json
 import re
+from title_code import linked_units
 
 
 # Named scalar positions in the USA contract. A gap means the corresponding
@@ -311,16 +312,10 @@ def _unit(text, targets, hits):
 
 def adapt(here, root, jobs, source, put, one):
     targets = _providers(here, jobs, source, put, one)
-    tree = root / 'source/xexrecomp_port/generated/game'
     hits = Counter()
     units = 0
-    for i in range(128):
-        key = 'ppc' + str(i)
-        if key not in jobs:
-            continue  # desktop_link publishes every unit containing an import.
-        text = source(jobs.get(key, tree / f'ppc_recomp.{i}.cpp'))
-        if 'GammaApi_' not in text:
-            continue
+    # desktop_link publishes every unit containing an import.
+    for i, key, text in linked_units(jobs, source):
         updated = _unit(text, targets, hits)
         if updated == text:
             continue

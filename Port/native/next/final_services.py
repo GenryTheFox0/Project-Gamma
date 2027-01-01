@@ -7,6 +7,7 @@ from collections import Counter
 import json,re
 from pathlib import Path
 from next.services import API,CALL,DECL,end
+from title_code import linked_units
 
 SLOTS={
     'XamShowVoiceMailUI':(118,2,'offline service'),
@@ -91,11 +92,7 @@ def finish(here,root,jobs,source,put,one):
     def bind(m):
         hits[m[1]]+=1
         return call(m[1])
-    for i in range(128):
-        k=f'ppc{i}'
-        if k not in jobs:continue
-        s=source(jobs[k])
-        if 'GammaApi_' not in s:continue
+    for i,k,s in linked_units(jobs,source):
         units[k]=dict(Counter(CALL.findall(s)))
         s=DECL.sub('',CALL.sub(bind,s))
         if 'GammaApi_' in s:raise ValueError('Unbound service '+k)

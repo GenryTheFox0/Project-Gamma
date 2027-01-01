@@ -1,13 +1,9 @@
 """Use real Windows private allocations at the addresses baked into the title."""
+from source_edit import replace_section
 
 
 def adapt(here, objects, source, put, one):
     memory = '#include <array>\n#include <bitset>\n#include <new>\n#include <utility>\n' + source(objects['kernel/memory'])
-
-    def replace_section(text, start, stop, new):
-        begin = text.index(start)
-        end = text.index(stop, begin)
-        return one(text, text[begin:end], new.rstrip() + '\n\n')
 
     # Keep physical aliases, write-watch accounting and the ABI system pool.
     # Windows owns each virtual allocation and translated stack.

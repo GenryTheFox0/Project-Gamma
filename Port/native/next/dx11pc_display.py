@@ -1,5 +1,7 @@
 """D3D11 scan-out and GAMMA menus, WIC artwork, photo filters and readback."""
 from source_edit import part
+from renderer_text import (hold_frames,keep_clean_frame,pack_ramp,photo_presets,sample_cubic,show_clean_frame,
+                           texture_members)
 
 def display(here,d,d12,source,one):
     d=one(d,'#include "coop/settings.h"','''#include "coop/settings.h"
@@ -11,13 +13,7 @@ def display(here,d,d12,source,one):
 #include "ui/gamma_textures.h"''')
     d=one(d,'    void Present(const uint32_t front[6]) override;', '''    void Present(const uint32_t front[6]) override;
     void SetGamma(const uint16_t* values) override {
-        for(unsigned i=0;i<256;++i){
-            auto code=[&](unsigned channel){
-                return (uint32_t(values[channel*256+i])*1023u+32767u)/65535u;
-            };
-            ramp_[i]=code(0)|(code(1)<<10)|(code(2)<<20);
-        }
-        use_ramp_=!std::getenv("GAMMA_QA_FLAT_RAMP");
+'''+pack_ramp('ramp_')+'''        use_ramp_=!std::getenv("GAMMA_QA_FLAT_RAMP");
         if(std::getenv("GAMMA_QA_MUTE")) LOGR("D3D11 display ramp: %s (%u %u %u %u)",
             use_ramp_?"enabled":"off",ramp_[0]&1023,ramp_[64]&1023,ramp_[128]&1023,ramp_[255]&1023);
     }''')
@@ -25,7 +21,6 @@ def display(here,d,d12,source,one):
     bool ReadSwap(bool toPhoto);
     uintptr_t AwardIcon(uint32_t image);
     std::unordered_map<uint32_t, Texture> award_icons_;
-    std::unordered_map<uint64_t, Texture> gamma_images_;
     uint32_t ramp_[256]{};
     bool use_ramp_=false,capture_swap_=false,scene_composite_=false;
     int preset_view_=-1;
@@ -45,9 +40,7 @@ def display(here,d,d12,source,one):
 '''+ramp+'#endif')
     marker='float4 resolve(O i) : SV_Target {'
     d=one(d,marker,'#if FILTER\n'+grade+'#endif\n'+marker)
-    d=one(d,'    float4 c = img.SampleLevel(ls, i.uv / size, 0);','''    float4 c;
-    [branch] if(photoOptions.y>0.5)c=EotCubic(i.uv,size);
-    else c=img.SampleLevel(ls,i.uv/size,0);''')
+    d=sample_cubic(d,one,'img.SampleLevel(ls,i.uv/size,0)')
     d=one(d,'    return Swizzle(c);','''    c=Swizzle(c);
 #if FILTER
     if(opts.x>1.0)c.rgb=float3(DisplayChannel(c.r,0),DisplayChannel(c.g,10),DisplayChannel(c.b,20));
@@ -82,31 +75,12 @@ def display(here,d,d12,source,one):
         scene_composite_=true;
     g_perf.draws++;''')
     anchor='        if (dst.tex) CopyResolve(*src, dst, r, GammaSkylineResolve(s,*src,r));'
-    d=one(d,anchor,anchor+'''
-        if(std::exchange(scene_composite_,false) && dst.tex && dst.gamma_color &&
-           ((w==1280 && h==720) || (!app::Widescreen() && w==640 && h==480)) &&
-           !r.rect.x1 && !r.rect.y1 && r.rect.x2==int32_t(w) && r.rect.y2==int32_t(h)){
-            clean_frame_=presents_;clean_key_=ResolvedKey(r.dst_base,0);
-        }''')
+    d=one(d,anchor,anchor+keep_clean_frame('std::exchange(scene_composite_,false)','dst.tex'))
     anchor='    ctx_->ClearRenderTargetView(bb_rtv_.Get(), black);\n    auto resolved = resolved_.find(ResolvedKey(t.base, 0));'
-    d=one(d,anchor,anchor+'''
-    if(photo::Active() && photo::Clean() && clean_frame_==presents_){
-        auto scene=resolved_.find(clean_key_);
-        if(scene!=resolved_.end() && scene->second.srv && scene->second.gamma_frame==clean_frame_)
-            resolved=scene;
-    }''')
+    d=one(d,anchor,anchor+show_clean_frame('srv'))
     d=one(d,'    RenderUi();\n    bool vsync = gamma_menu::Sync();','''    // Photo output includes the display transform but excludes the PC panels.
     if(photo::Take())photo::Saved(ReadSwap(true));
-    if(photo::Visible() && resolved!=resolved_.end() && resolved->second.srv){
-        auto& view=resolved->second;
-        for(int i=0;i<7;++i){
-            preset_view_=i;
-            BlitToSwap(view.srv.Get(),Swizzle(t),uint32_t(std::ceil(view.width*view.scale)),
-                       uint32_t(std::ceil(view.height*view.scale)));
-        }
-        preset_view_=-1;
-    }
-    RenderUi();
+'''+photo_presets('srv','view.srv.Get(),Swizzle(t)')+'''    RenderUi();
     if(std::exchange(capture_swap_,false) && !ReadSwap(false))
         LOGE("D3D11: failed to capture composed swap image");
     bool vsync = gamma_menu::Sync();''')
@@ -125,27 +99,8 @@ def display(here,d,d12,source,one):
     ImGui::Render();''')
     d=one(d,'    if (diag::Perf()) LogPerf();','''    if (diag::Perf()) LogPerf();
     scene_composite_=false;
-    if(gamma_awards::Active() && !lost_.load()){
-        const HWND window=static_cast<HWND>(app::Window());
-        audio::SetPaused(true);
-        kernel::HoldGuestTime(true);
-        while(gamma_awards::Active() && !lost_.load() && IsWindow(window)){
-            std::this_thread::sleep_for(std::chrono::milliseconds(16));
-            if(!gamma_awards::Active() || !IsWindow(window))break;
-            if(IsIconic(window))continue;
-            ResizeSwap();
-            if(lost_.load())break;
-            ShowFrame(t);
-        }
-        kernel::HoldGuestTime(false);
-        audio::SetPaused(false);
-        if(lost_.load() || !IsWindow(window)){photo::Reset();gamma_awards::Reset();}
-        fps_start_=std::chrono::steady_clock::now();fps_frames_=0;
-    }''')
-    d=one(d,'    Texture* swap = nullptr;','''    Texture* swap = nullptr;
-    Texture* gamma_image = nullptr;
-    bool gamma_prompt = false;
-    bool GammaActive() const { return gamma_image && (!gamma_prompt || GammaUseKeys()); }''')
+'''+hold_frames('gamma_awards::Active()','            ResizeSwap();\n            if(lost_.load())break;\n            ShowFrame(t);\n','{photo::Reset();gamma_awards::Reset();}'))
+    d=texture_members(d,one)
     anchor='    if (!texturedumper::Covers(t, tex.format)) return;'
     ui=source(here/'ui/ui_bind.inc').replace('D3D12','D3D11')
     d=one(d,anchor,ui+'\n'+anchor)

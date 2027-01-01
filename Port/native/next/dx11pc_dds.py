@@ -1,5 +1,6 @@
 """Optional GammaDDS support for native D3D11 textures. Apply after dx11pc."""
 from source_edit import part
+from renderer_text import DDS_BEGIN,DDS_END
 
 def port(here,source):
     # Reuse the production loader's archive signatures, enabled mod order,
@@ -10,14 +11,8 @@ def port(here,source):
     registry=part(src,'struct GammaSkins {','  template<class Cmd> void replace')
     lookup=part(src,'    if(!src||!target||w<128','    auto& a=match->second;')
     return head.replace('namespace gamma_pc {','namespace gamma_dx11_mods {')+'''
-  std::vector<uint8_t> upload;
   std::array<UINT,15> offsets{}, pitches{};
-  bool bad=false,logged=false;
-  bool load(uint64_t& used){
-    if(bad)return false;
-    if(!upload.empty())return true;
-    bad=true;
-'''+verify+'''
+'''+DDS_BEGIN+verify+'''
     mips=std::max(1u,header[7]);
     size_t total=0;
     for(UINT level=0;level<mips;++level){
@@ -27,13 +22,7 @@ def port(here,source):
         total+=size_t(pitches[level])*((y+3)/4);
     }
     if(!total || total>size_t(size.QuadPart)-128u || used+total>192ull*1024*1024)return false;
-    std::vector<uint8_t> data(total);
-    if(!ReadFile(file.get(),data.data(),DWORD(total),&got,nullptr)||got!=total)return false;
-    upload=std::move(data);used+=total;bad=false;
-    return true;
-  }
-};
-'''+registry+'''
+'''+DDS_END+registry+'''
   void replace(const uint8_t* src,size_t size,UINT w,UINT h,UINT fmt,
                ID3D11DeviceContext* ctx,ID3D11Resource* target) {
 '''+lookup+'''
@@ -49,7 +38,7 @@ def port(here,source):
        desc.SampleDesc.Count!=1 || desc.Usage!=D3D11_USAGE_DEFAULT || !a.load(used))return;
     const UINT count=std::min(a.mips,desc.MipLevels);
     for(UINT level=0;level<count;++level)
-        ctx->UpdateSubresource(texture.Get(),level,nullptr,a.upload.data()+a.offsets[level],a.pitches[level],0);
+        ctx->UpdateSubresource(texture.Get(),level,nullptr,a.data.data()+a.offsets[level],a.pitches[level],0);
     if(!a.logged){LOGR("DX11 GammaDDS applied %016llx %ux%u mips=%u",hash,w,h,count);a.logged=true;}
   }
 };

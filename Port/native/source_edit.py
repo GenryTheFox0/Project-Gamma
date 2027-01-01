@@ -22,3 +22,8 @@ def part(text, start, end):
     """Return the text from one marker up to the next one."""
     at = text.index(start)
     return text[at:text.index(end, at + len(start))]
+
+
+def replace_section(text, start, end, new):
+    """Replace the text from one marker up to the next one and leave a blank line after it."""
+    return one(text, part(text, start, end), new.rstrip()+'\n\n')

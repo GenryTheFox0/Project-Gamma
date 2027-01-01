@@ -2,6 +2,7 @@
 from pathlib import Path
 import concurrent.futures as cf
 import hashlib, json, os, subprocess as sp, sys
+from renderer_text import stop_after, texture_members
 
 here = Path(__file__).resolve().parent
 from gamma_workspace import arguments, build_root
@@ -65,25 +66,12 @@ struct ShaderEntry {
     d12 = one(d12,'        CapSave(r.res.Get(), r.state, r.format, 1, false, w, h, 1, "present");',
               '        if (std::getenv("GAMMA_CAPTURE_FULL")) CapSave(r.res.Get(), r.state, r.format, 1, false, w, h, 1, "raw_front");')
     d12 = one(d12,'    ShowFrame(t);','''    ShowFrame(t);
-    static const char* qa_time = std::getenv("GAMMA_QA_MUTE") ? std::getenv("GAMMA_QA_STOP") : nullptr;
-    if (qa_time && *qa_time && std::atoi(qa_time)>0) {
-        static auto start=GetTickCount64();
-        if (GetTickCount64() - start > 1000ull * std::atoi(qa_time)) {
-            LOGR("G3 ending test via WM_CLOSE");
-            PostMessageW(static_cast<HWND>(app::Window()), WM_CLOSE, 0, 0);
-            qa_time = nullptr;
-        }
-    }''')
+'''+stop_after(log='            LOGR("G3 ending test via WM_CLOSE");\n'))
     files = '#include <atomic>\nstd::atomic<bool> gamma_qa_mission{false};\n'+source(base/'obj_cb/files.cpp')
     files = one(files, '        static std::atomic<uint32_t> s_usm_rd{0};','''        static std::atomic<uint32_t> s_usm_rd{0};
         if (f->xbox.find("5111A.USM") != std::string::npos) gamma_qa_mission=true;''')
     d12 = one(d12, 'namespace gpu {', '#include "gamma_textures.h"\nnamespace gpu {')
-    d12 = one(d12, '    Texture* swap = nullptr;', '''    Texture* swap = nullptr;
-    Texture* gamma_image = nullptr;
-    bool gamma_prompt = false;
-    bool GammaActive() const { return gamma_image && (!gamma_prompt || GammaUseKeys()); }''')
-    d12 = one(d12, '    std::unordered_map<uint64_t, Texture> textures_;', '''    std::unordered_map<uint64_t, Texture> textures_;
-    std::unordered_map<uint64_t, Texture> gamma_images_;''')
+    d12 = texture_members(d12,one)
     d12 = one(d12,'    if (!texturedumper::Covers(t, tex.format)) return;',source(here/'ui/ui_bind.inc')+'\n    if (!texturedumper::Covers(t, tex.format)) return;')
     d12 = one(d12,'    if (tex && tex->swap) tex = tex->swap;', '''    if (tex && tex->GammaActive()) {
         tex = tex->gamma_image;

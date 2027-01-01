@@ -1,5 +1,6 @@
 """Use the existing GammaDDS directory, pins, signatures and DXT contracts on Vulkan."""
 from source_edit import part
+from renderer_text import DDS_BEGIN,DDS_END
 def implementation(here,source):
     skin=source(here/'ui/skins.h')
     validate=part(skin,'    gamma_mods::Pin base(path.parent_path()','    mips=std::min(UINT(target.MipLevels)')
@@ -12,30 +13,18 @@ struct GammaSkin {
   uint64_t key=0;
   UINT w=0,h=0,bc=0,mips=0;
   std::array<uint32_t,15> offsets{},pitches{},sizes{};
-  std::vector<uint8_t> data;
-  bool bad=false,logged=false;
-  bool load(uint64_t& used){
-    if(bad)return false;
-    if(!data.empty())return true;
-    bad=true;
-'''+validate+'''    mips=std::max(1u,header[7]);
+'''+DDS_BEGIN+validate+'''    mips=std::max(1u,header[7]);
     if(mips>std::bit_width(std::max(w,h)))return false;
-    uint64_t bytes=0;
+    uint64_t total=0;
     for(uint32_t level=0;level<mips;++level){
-        offsets[level]=uint32_t(bytes);
+        offsets[level]=uint32_t(total);
         pitches[level]=((std::max(w>>level,1u)+3)/4)*(bc==18?8u:16u);
         sizes[level]=pitches[level]*((std::max(h>>level,1u)+3)/4);
-        bytes+=sizes[level];
+        total+=sizes[level];
     }
-    if(!bytes || bytes>33554432u || used+bytes>(192ull<<20) || bytes+128u>uint64_t(size.QuadPart))
+    if(!total || total>33554432u || used+total>(192ull<<20) || total+128u>uint64_t(size.QuadPart))
         return false;
-    std::vector<uint8_t> packed(static_cast<size_t>(bytes));
-    if(!ReadFile(file.get(),packed.data(),DWORD(bytes),&got,nullptr)||got!=bytes)return false;
-    data=std::move(packed);used+=bytes;bad=false;
-    return true;
-  }
-};
-'''+catalog+'''
+'''+DDS_END+catalog+'''
   const GammaSkin* find(const uint8_t* src,size_t size,UINT w,UINT h,UINT fmt){
     if(!src||items.empty()||w<128||h<128||w>4096||h>4096||fmt<18||fmt>20)return nullptr;
 '''+lookup+'''    auto& a=match->second;

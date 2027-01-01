@@ -1,5 +1,7 @@
 """Vulkan ownership of GAMMA panel art, pause overlays and displayed screenshots."""
 from source_edit import part
+from renderer_text import (AWARD_MEMBERS,hold_frames,keep_clean_frame,photo_presets,render_awards,sample_cubic,
+                           show_clean_frame,texture_members)
 
 def panels(here,v,d12,source,one):
     anchor='#include "gpu/backend.h"'
@@ -10,16 +12,9 @@ def panels(here,v,d12,source,one):
 #include "xam/xam.h"
 #include "awards.h"
 #include "gamma_textures.h"''')
-    v=one(v,'    Texture* swap = nullptr;', '''    Texture* swap = nullptr;
-    Texture* gamma_image=nullptr;
-    bool gamma_prompt=false;
-    bool GammaActive() const { return gamma_image && (!gamma_prompt || GammaUseKeys()); }''')
-    v=one(v,'    std::unordered_map<uint64_t, Texture> textures_;','''    std::unordered_map<uint64_t, Texture> textures_;
-    std::unordered_map<uint64_t, Texture> gamma_images_;
-    static constexpr unsigned kAwardLimit=64;
-    std::unordered_map<uint32_t,Texture> award_icons_;
-    std::unordered_map<uint32_t,uintptr_t> award_views_;
-    uintptr_t AwardIcon(uint32_t image);
+    v=texture_members(v,one)
+    anchor='    std::unordered_map<uint64_t, Texture> gamma_images_;'
+    v=one(v,anchor,anchor+'\n'+AWARD_MEMBERS+'''
     int preset_view_=-1;
     bool can_capture_=false, capture_swap_=false;
     std::atomic<bool> scene_composite_{false};
@@ -50,8 +45,7 @@ def panels(here,v,d12,source,one):
 }
 '''
     v=one(v,'void VulkanBackend::RenderUi(uint32_t index) {',icon+'\nvoid VulkanBackend::RenderUi(uint32_t index) {')
-    v=one(v,'    if (app::kGame.ui) app::kGame.ui(fps_);','''    if (app::kGame.ui) app::kGame.ui(fps_);
-    gamma_awards::Render([&](uint32_t image){return AwardIcon(image);});''')
+    v=render_awards(v,one)
     return v
 
 def photo(here,v,d12,source,one):
@@ -59,9 +53,7 @@ def photo(here,v,d12,source,one):
     hlsl=part(d12,'#if FILTER\n// Four weights per axis.','float4 ps(O i) : SV_Target {')
     v=one(v,'float4 resolve(O i) : SV_Target {',hlsl+'float4 resolve(O i) : SV_Target {')
     v=one(v,'    uint4 display_ramp[64];','    uint4 display_ramp[64];\n    float4 photoGrade;\n    float4 photoOptions;')
-    v=one(v,'    float4 c = img.SampleLevel(ls, i.uv / size, 0);','''    float4 c;
-    [branch] if(photoOptions.y>0.5)c=EotCubic(i.uv,size);
-    else c=img.SampleLevel(ls, i.uv / size, 0);''')
+    v=sample_cubic(v,one)
     anchor='    if(opts.x>1.0)c.rgb=float3(DisplayChannel(c.r,0),DisplayChannel(c.g,10),DisplayChannel(c.b,20));'
     v=one(v,anchor,anchor+'\n    if(photoOptions.x>0.5)c=EotGrade(c,i.uv,rect,photoGrade,photoOptions.z);')
     v=one(v,'    uint32_t ramp[256]{};','    uint32_t ramp[256]{};\n    float grade[4]{},photo[4]{};')
@@ -81,23 +73,12 @@ def photo(here,v,d12,source,one):
     if(s.ps && s.ps->hash==0x31ffdeda930c6278ull && s.vs->hash==0x8fbb49cb8e16e639ull)
         scene_composite_.store(true,std::memory_order_relaxed);''')
     anchor='        if (dst.img.image) CopyResolve(*src, dst, r, GammaSkylineResolve(s,*src,r));'
-    v=one(v,anchor,anchor+'''
-        if(scene_composite_.exchange(false,std::memory_order_relaxed)&&dst.img.image&&dst.gamma_color&&
-           ((w==1280&&h==720)||(!app::Widescreen()&&w==640&&h==480))&&
-           r.rect.x1==0&&r.rect.y1==0&&r.rect.x2==int32_t(w)&&r.rect.y2==int32_t(h)){
-            clean_frame_=presents_;clean_key_=ResolvedKey(r.dst_base,0);
-        }''')
+    v=one(v,anchor,anchor+keep_clean_frame('scene_composite_.exchange(false,std::memory_order_relaxed)','dst.img.image'))
     v=one(v,'    ci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;','''    ci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     can_capture_=bool(caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
     if(can_capture_)ci.imageUsage|=VK_IMAGE_USAGE_TRANSFER_SRC_BIT;''')
     anchor='    ClearSwapImage(bb);\n    auto resolved = resolved_.find(ResolvedKey(t.base, 0));'
-    v=one(v,anchor,anchor+'''
-    if(photo::Active() && photo::Clean() &&
-       clean_frame_==presents_){
-        auto scene=resolved_.find(clean_key_);
-        if(scene!=resolved_.end() && scene->second.img.image && scene->second.gamma_frame==clean_frame_)
-            resolved=scene;
-    }''')
+    v=one(v,anchor,anchor+show_clean_frame('img.image'))
     anchor='    RenderUi(index);\n    Transition(bb, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);'
     v=one(v,anchor,'''    // Copy the graded main image before the preset grid/ImGui for photos,
     // and after the UI for QA. The actual submission consumes the acquire
@@ -120,16 +101,7 @@ def photo(here,v,d12,source,one):
         queued=true;
     };
     if(shoot)copyBack();
-    if(photo::Visible() && resolved!=resolved_.end() && resolved->second.img.image){
-        auto& view=resolved->second;
-        for(int i=0;i<7;++i){
-            preset_view_=i;
-            BlitToSwap(View(view.img,VK_IMAGE_VIEW_TYPE_2D,kIdentitySwizzle),Swizzle(t),
-                       uint32_t(std::ceil(view.width*view.scale)),uint32_t(std::ceil(view.height*view.scale)),index);
-        }
-        preset_view_=-1;
-    }
-    RenderUi(index);
+'''+photo_presets('img.image','View(view.img,VK_IMAGE_VIEW_TYPE_2D,kIdentitySwizzle),Swizzle(t)',',index')+'''    RenderUi(index);
     if(capture && !shoot)copyBack();
     Transition(bb, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);''')
     v=one(v,'    Submit(false, &p);\n    if (lost_) return;', '''    Submit(false, &p);
@@ -161,24 +133,11 @@ def photo(here,v,d12,source,one):
     anchor='    if (texturedumper::Update()) ReleasePackTextures();'
     v=one(v,anchor,anchor+'''
     // Freeflight needs new title draws. Only the awards panel holds a frame.
-    if(gamma_awards::Active()&&!lost_.load()){
-        const HWND window=static_cast<HWND>(app::Window());
-        audio::SetPaused(true);
-        kernel::HoldGuestTime(true);
-        while(gamma_awards::Active()&&!lost_.load()&&IsWindow(window)){
-            std::this_thread::sleep_for(std::chrono::milliseconds(16));
-            if(!gamma_awards::Active()||!IsWindow(window))break;
-            if(IsIconic(window))continue;
-            ShowFrame(t);
+'''+hold_frames('gamma_awards::Active()','''            ShowFrame(t);
             if(lost_)break;
             ++frame_;
             if(!RecycleFrame(CurrentFrame())||!Begin())break;
-        }
-        kernel::HoldGuestTime(false);
-        audio::SetPaused(false);
-        if(lost_.load()||!IsWindow(window)){photo::Reset();gamma_awards::Reset();}
-        fps_start_=std::chrono::steady_clock::now();fps_frames_=0;
-    }
+''','{photo::Reset();gamma_awards::Reset();}')+'''
     scene_composite_.store(false,std::memory_order_relaxed);
     if(lost_)return;''')
     return v
