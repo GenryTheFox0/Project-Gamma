@@ -11,6 +11,8 @@ import csv
 import json
 import re
 
+from renderer_text import linear_gamma
+
 
 def lower(src, stage, swizzles=None):
     pixel = stage == 'ps'
@@ -42,18 +44,13 @@ def lower(src, stage, swizzles=None):
         prefix += 'static float4 oC[4];\nstatic float oDepth;\n'
         # Gamma is a component operation after filtering and swizzle. The
         # D3D9 sRGB sampler would apply a different curve before filtering.
-        prefix += """
-float4 PcPwl(float4 ft, float4 mask) {
-    [branch] if (any(mask)) {
-        float4 u = saturate(ft) * 255.0;
-        float4 a = step(64.0,u), b = step(96.0,u), d = step(192.0,u);
-        float4 slope = 1.0+a+2.0*b+4.0*d;
-        float4 x = u*slope - (64.0*a+192.0*b+768.0*d);
-        float4 linearColor = (x+floor(x*slope*(1.0/1024.0)))*(1.0/1023.0);
-        ft = lerp(ft,linearColor,mask);
-    }
+        prefix += f"""
+float4 PcPwl(float4 ft, float4 mask) {{
+    [branch] if (any(mask)) {{
+{linear_gamma('floor')}        ft = lerp(ft,linearColor,mask);
+    }}
     return ft;
-}
+}}
 """
         prefix += 'float Kill(bool c) { if(c) discard; return c ? 1 : 0; }\n'
         prefix += '#define g_alpha_func pcDraw.x\n#define g_alpha_ref pcDraw.y\n#define g_vpos_scale pcDraw.z\n#define g_input_shift pcDraw.w\n'

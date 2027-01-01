@@ -2,7 +2,7 @@
 from pathlib import Path
 import concurrent.futures as cf
 import hashlib, json, os, subprocess as sp, sys
-from renderer_text import stop_after, texture_members
+from renderer_text import finish_capture, replace_skin, stop_after, texture_members
 
 here = Path(__file__).resolve().parent
 from gamma_workspace import arguments, build_root
@@ -53,10 +53,7 @@ struct ShaderEntry {
         s.consts=bound.data();
     }''')
     d12 = source(base/'obj_cb/d3d12.cpp')
-    d12 = one(d12, '        StartCapture();\n    }\n    ResizeSwap();', '''        StartCapture();
-        if (cap_ && !std::getenv("GAMMA_CAPTURE_FULL")) FinishCapture(t);
-    }
-    ResizeSwap();''')
+    d12 = finish_capture(d12, one)
     d12 = one(d12, '    void ShowFrame(const xenos::TextureFetch& t);', '''    bool capture_swap_ = false;
     void ShowFrame(const xenos::TextureFetch& t);''')
     d12 = one(d12, '    RenderUi();\n    Transition(bb_[bi].Get(), bs, D3D12_RESOURCE_STATE_PRESENT);',
@@ -114,12 +111,7 @@ struct ShaderEntry {
     d12=one(d12,'    std::unordered_map<uint64_t, Texture> gamma_images_;','''    std::unordered_map<uint64_t, Texture> gamma_images_;
     gamma_pc::GammaSkins gamma_skins_;''')
     d12=one(d12,'    }\n}\n\n// one 2D subresource from host rows','''    }
-    if (!gamma_skins_.items.empty() && !levels.empty() && t.dimension==xenos::Dimension::D2 && t.depth==1) {
-        const auto& l=levels.front();
-        auto span=uint64_t(l.pitch_blocks)*l.rows_blocks*xenos::Info(t.format).bytes;
-        gamma_skins_.replace(Guest(l.address),span,t.width,t.height,uint32_t(t.format),
-                           0,tex.levels-1,dev_.Get(),tex.res.Get(),*L().cl.Get());
-    }
+'''+replace_skin('0,tex.levels-1,dev_.Get(),tex.res.Get(),*L().cl.Get()')+'''
 }
 
 // one 2D subresource from host rows''')

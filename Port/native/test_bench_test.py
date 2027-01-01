@@ -57,9 +57,7 @@ class TitleCode(unittest.TestCase):
 
 class Title(unittest.TestCase):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.path = Path(folder.name) / 'pack.gdat'
+        self.path = Path(self.enterContext(tempfile.TemporaryDirectory())) / 'pack.gdat'
         data = package([(0x82000400, b'first range!'), (0x82E10000, b'second')], {0x82110010: 0x82200000})
         self.path.write_bytes(data)
         self.sha = hashlib.sha256(data).hexdigest()

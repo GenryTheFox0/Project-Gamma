@@ -1,6 +1,6 @@
 """D3D11 scan-out and GAMMA menus, WIC artwork, photo filters and readback."""
 from source_edit import part
-from renderer_text import (hold_frames,keep_clean_frame,pack_ramp,photo_presets,sample_cubic,show_clean_frame,
+from renderer_text import (finish_capture,hold_frames,keep_clean_frame,pack_ramp,photo_presets,sample_cubic,show_clean_frame,
                            texture_members)
 
 def display(here,d,d12,source,one):
@@ -87,10 +87,7 @@ def display(here,d,d12,source,one):
     d=one(d,'    auto resolved = resolved_.find(ResolvedKey(front.base, 0));','''    capture_swap_=true;
     auto resolved = resolved_.find(ResolvedKey(front.base, 0));''')
     d=one(d,'        CapSave(r.srv.Get(), 1, false, w, h, "present");','        if(std::getenv("GAMMA_CAPTURE_FULL")) CapSave(r.srv.Get(), 1, false, w, h, "raw_front");')
-    d=one(d,'        StartCapture();\n    }\n    ResizeSwap();','''        StartCapture();
-        if(cap_ && !std::getenv("GAMMA_CAPTURE_FULL"))FinishCapture(t);
-    }
-    ResizeSwap();''')
+    d=finish_capture(d,one)
     capture=source(here/'next/dx11pc_capture.inc')
     image=part(source(here/'award_icon.inc'),'    auto bytes=xam::AchievementImage(image);','    Transition(tex.res.Get()')
     capture=one(capture,'    // DECODE_ACHIEVEMENT',image)

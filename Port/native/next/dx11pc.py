@@ -1,7 +1,7 @@
 """Native PC D3D11 overlay. Keep the queue's standard Present fallback."""
 import sys
 from gamma_fx import bind_particles
-from renderer_text import expand_format,stop_after
+from renderer_text import average_four,expand_format,linear_gamma,stop_after
 
 def dxbc(sh,one):
     # DXBC has no descriptor heap. Its b4 already carries the post-filter
@@ -9,12 +9,7 @@ def dxbc(sh,one):
     return one(sh,'''    return float4(c[m & 7], c[(m >> 3) & 7], c[(m >> 6) & 7], c[(m >> 9) & 7]);''','''    float4 ft = float4(c[m & 7], c[(m >> 3) & 7], c[(m >> 6) & 7], c[(m >> 9) & 7]);
     uint pwl = m >> 16;
     [branch] if (pwl != 0u) {
-        float4 u = saturate(ft) * 255.0;
-        float4 a = step(64.0, u), b = step(96.0, u), d = step(192.0, u);
-        float4 slope = 1.0 + a + 2.0*b + 4.0*d;
-        float4 x = u * slope - (64.0*a + 192.0*b + 768.0*d);
-        float4 linearColor = (x + trunc(x*slope*(1.0/1024.0))) * (1.0/1023.0);
-        ft = select((uint4(1,2,4,8) & pwl) != 0u,linearColor,ft);
+'''+linear_gamma('trunc')+'''        ft = select((uint4(1,2,4,8) & pwl) != 0u,linearColor,ft);
     }
     return ft;''')
 
@@ -72,10 +67,7 @@ namespace gpu {''')
     [branch] if(swz.y!=0u) {
         uint w,h;
         img.GetDimensions(w,h);
-        int2 last=int2(w,h)-1;
-        int2 lo=min(2*at,last),hi=min(lo+1,last);
-        c=(img.Load(int3(lo,0))+img.Load(int3(hi.x,lo.y,0))+
-           img.Load(int3(lo.x,hi.y,0))+img.Load(int3(hi,0)))*0.25;
+        '''+average_four('c')+'''
     } else c = img.Load(int3(at, 0));''')
     d=one(d,'    ShowFrame(t);', '''    ShowFrame(t);
     if((presents_==0 || presents_%600==0) && std::getenv("GAMMA_QA_MUTE"))

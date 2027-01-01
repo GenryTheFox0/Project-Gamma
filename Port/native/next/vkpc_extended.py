@@ -1,6 +1,6 @@
 """Vulkan ownership of GAMMA panel art, pause overlays and displayed screenshots."""
 from source_edit import part
-from renderer_text import (AWARD_MEMBERS,hold_frames,keep_clean_frame,photo_presets,render_awards,sample_cubic,
+from renderer_text import (AWARD_MEMBERS,hold_frames,keep_clean_frame,photo_presets,preset_viewport,render_awards,sample_cubic,
                            show_clean_frame,texture_members)
 
 def panels(here,v,d12,source,one):
@@ -60,14 +60,9 @@ def photo(here,v,d12,source,one):
     setup=part(d12,'    display_.rect[0]=display_.rect[1]=0.f;','    D3D12_GPU_VIRTUAL_ADDRESS addr = UploadConstants(&display_,sizeof(display_));')
     v=one(v,'    c.swizzle[0] = swizzle;',setup.replace('display_.','c.')+'    c.swizzle[0] = swizzle;')
     anchor='    VkViewport vp{(swap_w_ - vw) / 2, (swap_h_ - vh) / 2, vw, vh, 0, 1};'
-    v=one(v,anchor,anchor+'''
-    if(preset_view_>=0){
-        auto a=photo::Layout(float(swap_w_),float(swap_h_));
-        vp.x=a.left+std::round((22+51*preset_view_)*a.scale);
-        vp.y=a.top+std::round(158*a.scale);
-        vp.width=std::max(1.f,std::round(46*a.scale));
+    v=one(v,anchor,anchor+preset_viewport('x','y','''        vp.width=std::max(1.f,std::round(46*a.scale));
         vp.height=std::max(1.f,std::round(62*a.scale));
-    }''')
+'''))
     anchor='    if (!vs || (s.ps && !ps) || (!vs->info.fetches.empty() && !a.streams)) return;'
     v=one(v,anchor,anchor+'''
     if(s.ps && s.ps->hash==0x31ffdeda930c6278ull && s.vs->hash==0x8fbb49cb8e16e639ull)

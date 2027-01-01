@@ -83,6 +83,12 @@ struct Texture {
             '    if (resolved == resolved_.end() || !resolved->second.res) return nullptr;\n    resolved->second.used = presents_;\n    // a block compressed fetch never reads a resolve')
     resolve=part(s,'Resolved& D3D12Backend::EnsureResolved(','// guest memory at base is read again')
     edited=resolve
+    drop='''        if (dst.has_view) free_rtv_.push_back(dst.view);
+        resolved_.erase(key);
+        dead_resolve_ = {};
+        return dead_resolve_;
+    }
+'''
     for old,new in [
         ('    if (Fits(dst, format, w, h, faces, scale_)) return dst;','    dst.used = presents_;\n    if (Fits(dst, format, w, h, faces, scale_)) return dst;'),
         ('        if (it->second.scale != scale_) {','        if (it->second.scale != scale_ || !it->second.res) {'),
@@ -100,23 +106,13 @@ struct Texture {
         ('    if (!free_rtv_.empty()) {\n','''    // Reclamation is restricted to the completed-frame boundary. It can
     // erase the entry being prepared or a source retained by the caller.
     if (!dst.has_view && free_rtv_.empty()) {
-        if (dst.has_view) free_rtv_.push_back(dst.view);
-        resolved_.erase(key);
-        dead_resolve_ = {};
-        return dead_resolve_;
-    }
-    if (!dst.has_view) {
+'''+drop+'''    if (!dst.has_view) {
 '''),
         ('        free_rtv_.pop_back();\n','        free_rtv_.pop_back();\n        dst.has_view = true;\n'),
         ('    dst.scale = scale_;\n','    dst.scale = scale_;\n    dst.used = presents_;\n'),
         ('    dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &d, dst.state, nullptr, IID_PPV_ARGS(&dst.res));\n',
          '''    if (FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &d, dst.state, nullptr, IID_PPV_ARGS(&dst.res))) || !dst.res) {
-        if (dst.has_view) free_rtv_.push_back(dst.view);
-        resolved_.erase(key);
-        dead_resolve_ = {};
-        return dead_resolve_;
-    }
-'''),
+'''+drop),
         ('void D3D12Backend::DropSpare(','''void D3D12Backend::RetireResolved(uint64_t max_age) {
     bool removed = false;
     for (auto it = spare_resolved_.begin(); it != spare_resolved_.end();) {

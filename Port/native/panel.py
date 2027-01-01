@@ -1,5 +1,5 @@
 import os
-from renderer_text import photo_presets
+from renderer_text import photo_presets,preset_viewport
 def panel(s,one):
     s=one(s,'    bool capture_swap_ = false,photo_loop_=false;','    int preset_view_=-1;\n    bool capture_swap_ = false,photo_loop_=false;')
     s=one(s,'        auto p=photo::Get();','''        auto p=preset_view_>=0 ? photo::Preset(unsigned(preset_view_)) : photo::Get();
@@ -8,14 +8,10 @@ def panel(s,one):
             display_.rect[2]=crop;
         }''')
     s=one(s,'    display_.photo[1]=photo::Active() && display_.rect[2]*1.01f<vw ? 1.f : 0.f;', '''    display_.photo[1]=preset_view_<0 && photo::Active() && display_.rect[2]*1.01f<vw ? 1.f : 0.f;''')
-    s=one(s,'    D3D12_VIEWPORT vp{(swap_w_ - vw) / 2, (swap_h_ - vh) / 2, vw, vh, 0, 1};','''    D3D12_VIEWPORT vp{(swap_w_ - vw) / 2, (swap_h_ - vh) / 2, vw, vh, 0, 1};
-    if(preset_view_>=0){
-        auto a=photo::Layout(float(swap_w_),float(swap_h_));
-        vp.TopLeftX=a.left+std::round((22+51*preset_view_)*a.scale);
-        vp.TopLeftY=a.top+std::round(158*a.scale);
-        vp.Width=std::round(46*a.scale);
+    s=one(s,'    D3D12_VIEWPORT vp{(swap_w_ - vw) / 2, (swap_h_ - vh) / 2, vw, vh, 0, 1};','    D3D12_VIEWPORT vp{(swap_w_ - vw) / 2, (swap_h_ - vh) / 2, vw, vh, 0, 1};'+
+          preset_viewport('TopLeftX','TopLeftY','''        vp.Width=std::round(46*a.scale);
         vp.Height=std::round(62*a.scale);
-    }''')
+'''))
     s=one(s,'    RenderUi();\n    // QA must see',photo_presets('res','view.res.Get(),view.state,view.format,ComponentMapping(t)')+'''    RenderUi();
     // QA must see''')
     if os.getenv('GAMMA_TEST_PHOTO'):

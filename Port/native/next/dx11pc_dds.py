@@ -1,6 +1,6 @@
 """Optional GammaDDS support for native D3D11 textures. Apply after dx11pc."""
 from source_edit import part
-from renderer_text import DDS_BEGIN,DDS_END
+from renderer_text import DDS_BEGIN,DDS_END,replace_skin
 
 def port(here,source):
     # Reuse the production loader's archive signatures, enabled mod order,
@@ -53,11 +53,6 @@ def adapt(here,root,jobs,source,put,one):
     d=one(d,anchor,anchor+'\n    gamma_dx11_mods::GammaSkins gamma_skins_;')
     marker='void D3D11Backend::UploadTexture(Texture& tex, const xenos::TextureFetch& t) {'
     i=d.index('\n}',d.index(marker))
-    d=d[:i]+'''
-    if(!gamma_skins_.items.empty() && !levels.empty() && t.dimension==xenos::Dimension::D2 && t.depth==1){
-        const auto& l=levels.front();
-        auto span=uint64_t(l.pitch_blocks)*l.rows_blocks*xenos::Info(t.format).bytes;
-        gamma_skins_.replace(Guest(l.address),span,t.width,t.height,uint32_t(t.format),ctx_.Get(),tex.res.Get());
-    }'''+d[i:]
+    d=d[:i]+'\n'+replace_skin('ctx_.Get(),tex.res.Get()')+d[i:]
     jobs['gpu/d3d11']=put('dx11pc_dds_renderer.cpp',d)
     print('PC D3D11: existing GammaDDS mod order and BC1/2/3 mips on the immediate context',flush=True)

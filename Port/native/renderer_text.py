@@ -31,6 +31,51 @@ def texture_members(text, one):
     return one(text, textures, textures + '\n    std::unordered_map<uint64_t, Texture> gamma_images_;')
 
 
+def finish_capture(text, one):
+    """Keep a composed swap image unless the full capture is requested."""
+    return one(text, '        StartCapture();\n    }\n    ResizeSwap();', '''        StartCapture();
+        if (cap_ && !std::getenv("GAMMA_CAPTURE_FULL")) FinishCapture(t);
+    }
+    ResizeSwap();''')
+
+
+def replace_skin(target):
+    """Upload the GammaDDS file that replaces a flat texture with the same source data."""
+    return f'''    if (!gamma_skins_.items.empty() && !levels.empty() && t.dimension==xenos::Dimension::D2 && t.depth==1) {{
+        const auto& l=levels.front();
+        auto span=uint64_t(l.pitch_blocks)*l.rows_blocks*xenos::Info(t.format).bytes;
+        gamma_skins_.replace(Guest(l.address),span,t.width,t.height,uint32_t(t.format),{target});
+    }}'''
+
+
+def preset_viewport(x, y, size):
+    """Draw one of the seven preset previews in its own place on the photo panel."""
+    return f'''
+    if(preset_view_>=0){{
+        auto a=photo::Layout(float(swap_w_),float(swap_h_));
+        vp.{x}=a.left+std::round((22+51*preset_view_)*a.scale);
+        vp.{y}=a.top+std::round(158*a.scale);
+{size}    }}'''
+
+
+def average_four(load):
+    """Average the 2 x 2 host samples that hold one skyline texel."""
+    return f'''int2 last=int2(w,h)-1;
+        int2 lo=min(2*at,last),hi=min(lo+1,last);
+        {load}=(img.Load(int3(lo,0))+img.Load(int3(hi.x,lo.y,0))+
+           img.Load(int3(lo.x,hi.y,0))+img.Load(int3(hi,0)))*0.25;'''
+
+
+def linear_gamma(truncate):
+    """Undo the piecewise gamma curve of the console on all four components of ft."""
+    return f'''        float4 u = saturate(ft) * 255.0;
+        float4 a = step(64.0, u), b = step(96.0, u), d = step(192.0, u);
+        float4 slope = 1.0 + a + 2.0*b + 4.0*d;
+        float4 x = u * slope - (64.0*a + 192.0*b + 768.0*d);
+        float4 linearColor = (x + {truncate}(x*slope*(1.0/1024.0))) * (1.0/1023.0);
+'''
+
+
 def render_awards(text, one):
     call = '    if (app::kGame.ui) app::kGame.ui(fps_);'
     return one(text, call, call + '''

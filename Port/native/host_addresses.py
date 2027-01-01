@@ -132,10 +132,7 @@ ObjectRef FromPointer(uint32_t guest) {''')
     threads = one(threads, 'namespace kernel {', 'namespace kernel {\nvoid ForgetUnstartedThread(Thread*);')
     threads = one(threads, 'void SetupGuestBlocks(Thread& t, uint32_t stack_size) {', '''void ReleaseUnstarted(Thread& t) {
     if (t.guest) ForgetUnstartedThread(&t);
-    if (t.tls) mem::FreeSystem(t.tls);
-    if (t.kthread) mem::FreeSystem(t.kthread);
-    if (t.pcr) mem::FreeSystem(t.pcr);
-    if (t.stack_top) mem::FreeStack(t.stack_top);
+''' + ''.join(f'    if (t.{block}) mem::FreeSystem(t.{block});\n' for block in ('tls', 'kthread', 'pcr')) + '''    if (t.stack_top) mem::FreeStack(t.stack_top);
 }
 
 bool SetupGuestBlocks(Thread& t, uint32_t stack_size) {''')
