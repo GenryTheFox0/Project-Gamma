@@ -80,6 +80,8 @@ Check your profile, browse 50 achievements, open mods or change your graphics se
 
 ![Launcher settings and monitor controls](media/v1/launcher-settings-en.png)
 
+Press **F11**, double-click the top bar or use the button beside Close to open the launcher in full screen. Esc returns to the window. You can also drag any edge to resize it. The pages adapt to the screen, including ultrawide and portrait monitors.
+
 Setup, the launcher and Gamma Studio also work without a mouse. Press Tab to move, Enter or Space to select, and the arrow keys to change sliders, tabs and lists. Screen readers can read the controls.
 
 ## Controls

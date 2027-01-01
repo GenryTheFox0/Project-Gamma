@@ -5,9 +5,37 @@ using System.Drawing;
 using System.Drawing.Imaging;
 partial class Launcher {
     void ScreenProof(string dir,string name){
-        using(Bitmap b=new Bitmap(W,H,PixelFormat.Format32bppArgb)){
-            using(var ctx=Graphics.FromImage(b))Preview(ctx);
-            b.Save(Path.Combine(dir,name+".png"),ImageFormat.Png);
+        Snapshot(new Size(W,H),Path.Combine(dir,name+".png"));
+    }
+    // Draw every page in the shapes of real windows and screens. No control may leave the window or cover another one.
+    void VerifySizes(string dir){
+        var sizes=new[]{new Size(810,560),new Size(800,600),new Size(1024,768),new Size(1280,720),new Size(1366,768),new Size(1080,1920),
+            new Size(1920,1080),new Size(1920,1200),new Size(2560,1440),new Size(3440,1440),new Size(3840,2160),new Size(5120,1440),new Size(1081,747)};
+        foreach(var size in sizes)for(int n=0;n<5;n++){
+            Arrange(size);OpenPage(n);
+            string what=size.Width+"x"+size.Height+"-"+n;
+            Snapshot(size,Path.Combine(dir,"size-"+what+".png"));
+            var window=new Rectangle(0,0,W,H);
+            var stops=zones.FindAll(z=>z.Stop);
+            foreach(var a in stops){
+                Check(window.Contains(a.box),what+" outside: "+a.name);
+                foreach(var b in stops)Check(a==b||!Rectangle.Inflate(a.box,-2,-2).IntersectsWith(b.box),what+" overlap: "+a.name+" / "+b.name);
+            }
+            foreach(var z in zones)Check(window.Contains(z.box.X+z.box.Width/2,z.box.Y+z.box.Height/2),what+" text outside: "+z.name);
+            if(n!=4)continue;
+            for(int fps=30;fps<=240;fps++){SetCap(Knob(fps));Check(s.fps==fps,what+" slider "+fps);}
+            foreach(int id in new[]{3,30,31,53}){
+                InvokeItem(id);Snapshot(size,null);
+                foreach(var z in zones)if(z.Stop)Check(window.Contains(z.box),what+" menu "+id+" outside: "+z.name);
+                menu=0;
+            }
+        }
+        Arrange(new Size(BaseW,BaseH));OpenPage(0);
+    }
+    void Snapshot(Size size,string file){
+        using(var b=new Bitmap(size.Width,size.Height,PixelFormat.Format32bppArgb)){
+            using(var ctx=Graphics.FromImage(b)){ctx.ScaleTransform(scale,scale);Preview(ctx);}
+            if(file!=null)b.Save(file,ImageFormat.Png);
         }
     }
     void Check(bool success,string what){if(!success)throw new InvalidOperationException(what);}
@@ -89,8 +117,9 @@ partial class Launcher {
         InvokeItem(3);InvokeItem(100);Check(s.lang==0,"Language");
         s.fps=240;ScreenProof(dir,"settings-en");InvokeItem(12);ScreenProof(dir,"en");
         for(int i=2;i<5;i++){s.lang=i;ScreenProof(dir,Gamma.Languages[i]);}
+        s.lang=1;VerifySizes(dir);
         for(int i=0;i<Gamma.Urls.Length;i++)Check(new Uri(Gamma.Urls[i]).Scheme=="https","Non-HTTPS");
-        File.WriteAllText(Path.Combine(dir,"PASSED.txt"),"211 integer rates, settings round trip, profile and key preservation, 5 languages, 7 URLs.");
+        File.WriteAllText(Path.Combine(dir,"PASSED.txt"),"211 integer rates, settings round trip, profile and key preservation, 5 languages, 7 URLs, 13 window sizes.");
     }
     [STAThread] public static int Main(string[] args){
         bool testing=args.Length==2&&args[0]=="--preview";

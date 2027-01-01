@@ -11,8 +11,8 @@ using System.Collections.Generic;
 partial class Launcher {
     void Dropdown(int id){
         zones.Clear();int n=id==30?Gamma.Width.Length+1:id==31?8:5;
-        int x=id==30?430:id==31?747:816;
-        int w=id==30?292:id==31?285:193;
+        int x=margin+(id==30?430+Third:id==31?747+2*Third:816+wide);
+        int w=id==30?292+Third:id==31?285+wide-2*Third:193;
         int step=id==30?Math.Min(35,(H-44)/n):35;int h=step*n+12;int top=id==3?61:Math.Min(305,H-h-22);
         Box(Color.FromArgb(85,0,0,0),x-5,top-5,w+10,h+10,9);
         Box(Rule,x-1,top-1,w+2,h+2,7);Box(C(0x171d1b),x,top,w,h,7);
@@ -35,7 +35,8 @@ partial class Launcher {
     void SupportPanel(){
         zones.Clear();
         Box(Color.FromArgb(182,2,6,5),0,0,W,H);
-        const int x=321,y=150,w=438,h=448;
+        const int w=438,h=448;
+        int x=(W-w)/2,y=(H-h+2)/2;
         Box(Rule,x-1,y-1,w+2,h+2,12);Box(C(0x131a17),x,y,w,h,12);
         Glyph(x+31,y+33,4,Lime);
         Label(Support(),x+65,y+14,w-134,52,25,Paper,true);
@@ -53,43 +54,44 @@ partial class Launcher {
     }
     protected override void Render(Graphics ctx){
         g=ctx;
-        g.SmoothingMode=SmoothingMode.AntiAlias;g.PixelOffsetMode=PixelOffsetMode.HighQuality;
-        g.InterpolationMode=InterpolationMode.HighQualityBicubic;g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
+        Quality();
         g.Clear(Ink);HeaderIV();
-        if(page==0){HeroIV();Cards();}
-        else{Backdrop();if(page==1)Profiles();else if(page==2)Mods();else if(page==3)Awards();else Options();}
+        if(page==0){HeroIV();Place(margin,tall,Cards);}
+        else{Backdrop();Place(margin,0,page==1?Profiles:page==2?Mods:page==3?Awards:(Action)Options);}
         FooterIV();
         if(menu==53)SupportPanel();else if(menu!=0)Dropdown(menu);
-        using(var p=new Pen(C(0x303b36)))g.DrawRectangle(p,0,0,W-1,H-1);
+        if(!FullScreen)using(var p=new Pen(C(0x303b36)))g.DrawRectangle(p,0,0,W-1,H-1);
     }
     void Toast(string t){notice=t;deadline=DateTime.UtcNow.AddSeconds(6);Invalidate();}
     void SetCap(int x){s.fps=Gamma.Clip(30+(int)Math.Round((x-Start)*210.0/(End-Start)),30,240);}
     void Change(int delta){s.fps=Gamma.Clip(s.fps+delta,30,240);Invalidate();}
     protected override void OnMouseMove(MouseEventArgs e){
         base.OnMouseMove(e);
-        if(musicDrag)MusicVolume((int)(e.X/scale));
-        else if(dragging){SetCap((int)(e.X/scale));Invalidate();}
+        if(musicDrag)MusicVolume(Within(81,e.X,343));
+        else if(dragging){SetCap(Within(41,e.X,43));Invalidate();}
         else PointerMoved(e.Location);
     }
     protected override void OnMouseDown(MouseEventArgs e){
         base.OnMouseDown(e);
-        int x=(int)(e.X/scale),y=(int)(e.Y/scale),hit=At(e.Location);
+        int y=(int)(e.Y/scale),hit=At(e.Location);
         if(e.Button!=MouseButtons.Left){menu=0;Invalidate();return;}
         if(ending)return;
-        if(hit==81){musicDrag=true;Capture=true;MusicVolume(x);return;}
-        if(hit==83){Seek(x);return;}
+        if(hit==81){musicDrag=true;Capture=true;MusicVolume(Within(81,e.X,343));return;}
+        if(hit==83){Seek(Within(83,e.X,198));return;}
         if(hit==41&&active==IntPtr.Zero){
-            dragging=true;focus=hit;Capture=true;SetCap(x);Invalidate();return;
+            dragging=true;focus=hit;Capture=true;SetCap(Within(41,e.X,43));Invalidate();return;
         }
         if(hit<0&&menu==0&&y<62){
+            if(e.Clicks==2){ToggleFull();return;}
+            if(FullScreen)return;
             Canvas.ReleaseCapture();Canvas.SendMessage(Handle,0xA1,new IntPtr(2),IntPtr.Zero);return;
         }
         if(hit>=0)focus=hit;
         InvokeItem(hit);
     }
     protected override void OnMouseUp(MouseEventArgs e){
-        if(musicDrag){MusicVolume((int)(e.X/scale));musicDrag=false;Capture=false;PersistAudio();}
-        if(dragging){SetCap((int)(e.X/scale));dragging=false;Capture=false;Invalidate();}
+        if(musicDrag){MusicVolume(Within(81,e.X,343));musicDrag=false;Capture=false;PersistLauncher();}
+        if(dragging){SetCap(Within(41,e.X,43));dragging=false;Capture=false;Invalidate();}
         base.OnMouseUp(e);
     }
     protected override void OnMouseCaptureChanged(EventArgs e){if(!Capture){dragging=false;musicDrag=false;}base.OnMouseCaptureChanged(e);}
@@ -158,9 +160,10 @@ partial class Launcher {
             if(ending)return;
             if(id==4){WindowState=FormWindowState.Minimized;return;}
             if(id==5){Close();return;}
+            if(id==6){ToggleFull();return;}
             if(id==80||id==84){UpdateMusic(!s.music);return;}
             if(id==82){if(s.volume>0){rememberedVolume=s.volume;s.volume=0;}else{s.volume=rememberedVolume;UpdateMusic(true);}
-                PersistAudio();return;}
+                PersistLauncher();return;}
             if(id==85||id==86){slide=(slide+(id==85?2:1))%3;return;}
             if(id>=12&&id<=16){OpenPage(id-12);return;}
             if(id==17||id==90){OpenPage(1);return;}
@@ -206,10 +209,10 @@ partial class Launcher {
         bool first=k==Keys.Home,last=k==Keys.End;
         if(step==0&&!first&&!last)return false;
         if(focus==41&&active==IntPtr.Zero)Change(first?-240:last?240:step*(fast?10:1));
-        else if(focus==81){SetVolume(first?0:last?100:s.volume+step*5);PersistAudio();}
+        else if(focus==81){SetVolume(first?0:last?100:s.volume+step*5);PersistLauncher();}
         else if(focus==83)SeekTo(first?0:last?1:previewTime/179.96+step*5/179.96);
         else{
-          foreach(var group in new[]{new[]{12,16,0},new[]{20,22,0},new[]{120,125,3},new[]{130,134,0}}){
+          foreach(var group in new[]{new[]{12,16,0},new[]{20,22,0},new[]{120,125,3},new[]{130,129+AwardPages,0}}){
             if(focus<group[0]||focus>group[1])continue;
             int move=k==Keys.Up||k==Keys.Down?-step*group[2]:step;
             int next=first?group[0]:last?group[1]:focus+move;
@@ -223,7 +226,8 @@ partial class Launcher {
     protected override bool ProcessCmdKey(ref Message m,Keys keys){
         if(base.ProcessCmdKey(ref m,keys))return true;
         Keys k=keys&Keys.KeyCode;
-        if(k==Keys.Escape){if(menu!=0){focus=menu;menu=0;Invalidate();}else if(page!=0)OpenPage(0);else Close();return true;}
+        if(k==Keys.Escape){if(menu!=0){focus=menu;menu=0;Invalidate();}else if(page!=0)OpenPage(0);else if(FullScreen)ToggleFull();else Close();return true;}
+        if(keys==Keys.F11||keys==(Keys.Alt|Keys.Enter)){ToggleFull();return true;}
         if(menu!=0&&menu!=53&&(k==Keys.Up||k==Keys.Down||k==Keys.Home||k==Keys.End)){
             int n=menu==3?5:menu==30?Gamma.Width.Length+1:8;
             bool back=k==Keys.Up||k==Keys.End;
@@ -251,6 +255,7 @@ partial class Launcher {
         if(disposing&&!resourcesReleased){
             resourcesReleased=true;
             StopSound();musicClock.Dispose();timer.Dispose();
+            if(scene!=null)scene.Dispose();
             hero.Dispose();mark.Dispose();skyline.Dispose();workshop.Dispose();fist.Dispose();
             foreach(var f in faces.Values)f.Dispose();
             fonts.Dispose();

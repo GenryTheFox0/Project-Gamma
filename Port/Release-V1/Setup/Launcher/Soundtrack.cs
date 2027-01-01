@@ -56,7 +56,7 @@ partial class Launcher {
             int seconds=(int)track.Position.TotalSeconds;
             if(seconds!=previewTime){
                 previewTime=seconds;
-                Invalidate(new Rectangle(0,(int)(630*scale),(int)(460*scale),(int)(104*scale)));
+                Invalidate(new Rectangle(0,(int)((630+tall)*scale),(int)((460+margin)*scale),(int)(104*scale)));
             }
         }
     }
@@ -77,15 +77,16 @@ partial class Launcher {
             if(running){fade.Restart();track.Play();}
             else{track.Pause();track.Volume=0;}
         }
-        PersistAudio();Invalidate();
+        PersistLauncher();Invalidate();
     }
-    void PersistAudio(){
+    void PersistLauncher(){
         if(proof||active!=IntPtr.Zero||!File.Exists(Gamma.Config))return;
         try{
             using(var lease=new FileStream(Gamma.PathOf(@"Gamma\.GammaPC-session.lock"),FileMode.CreateNew,
                                                 FileAccess.ReadWrite,FileShare.None,4096,FileOptions.DeleteOnClose)){
                 Gamma.Write(Gamma.Config,"LauncherVolume",s.volume);
                 Gamma.Write(Gamma.Config,"LauncherMusic",s.music?1:0);
+                Gamma.Write(Gamma.Config,"LauncherFullScreen",FullScreen?1:0);
             }
         }catch(IOException){}catch(UnauthorizedAccessException){}
     }

@@ -72,7 +72,7 @@ internal static class Gamma {
 }
 internal sealed class Choices {
     internal int fps,renderer,screen,scene,lang,profile,volume;
-    internal bool music;
+    internal bool music,full;
     internal static readonly string[] options={"TextureDetail","Bloom","Sharpen","EdgeAA","RawMouse","ConfineCursor","Upscaler","SkipIntro"};
     internal static readonly int[] high={2,3,3,2,1,1,1,1};
     internal readonly int[] fine={1,0,0,0,1,1,0,0};
@@ -89,6 +89,7 @@ internal sealed class Choices {
         profile=Math.Max(1,Gamma.Number(file,"Profile",1,6));
         volume=Gamma.Number(file,"LauncherVolume",22,100);
         music=Gamma.Number(file,"LauncherMusic",1,1)!=0;
+        full=Gamma.Number(file,"LauncherFullScreen",0,1)!=0;
         sync=Gamma.Number(file,"Vsync",1,1)==1;
     }
     internal string Fingerprint(){return String.Join("/",fps,renderer,screen,scene,lang,sync,profile,String.Join(",",fine));}

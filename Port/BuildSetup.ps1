@@ -74,7 +74,7 @@ try{
         Export-Resource $released $resource $name
         $arguments+="/resource:$(Join-Path $work $resource),$resource"
     }
-    foreach($source in 'Settings','Launcher','Window','Verify','Pages','Library','Soundtrack','HD'){
+    foreach($source in 'Settings','Launcher','Window','Verify','Pages','Library','Soundtrack','HD','Layout'){
         $arguments+=Join-Path $PSScriptRoot "Release-V1\Setup\Launcher\$source.cs"
     }
     $arguments+=$canvas
