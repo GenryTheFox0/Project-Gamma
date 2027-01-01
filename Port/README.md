@@ -63,19 +63,21 @@ If both editions are prepared, a rebuild uses USA. Add **-Edition Europe** to ch
 
 ### Europe edition
 
-The published 1.0.x setup and its patches contain only the USA player, so that setup rejects a Europe disc. Build the Europe player from your own disc, then add it to the released setup. The script also builds the launcher from this tree.
+The published 1.0.x setup and its patches contain only the USA player, so that setup rejects a Europe disc. Build the Europe player from your own disc, then add it to the released setup. The script also builds the launcher, Gamma Studio and the SDK app from this tree. The SDK app needs the Python packages in **tools/sdk-requirements.txt**.
 
 ~~~powershell
+python -m pip install -U -r tools\sdk-requirements.txt
 .\BuildPlayer.ps1 -Game 'D:\MyGame\default.xex' -Jobs 4
 .\BuildSetup.ps1 -Release .\Project-GAMMA-V1-Full-Setup-1.0.1.exe -Update .\Project-GAMMA-V1-Particles-1.0.2.zip
 ~~~
 
-The result is **Candidate-Europe\Project-GAMMA-Setup.exe**. It recognises a USA GameStop or a Europe folder, ISO, XISO or ZIP and installs the matching player. Keep it private, because it contains code compiled from your disc.
+The result is **Candidate-Europe\Project-GAMMA-Setup.exe**. It recognises a USA GameStop or a Europe folder, ISO, XISO or ZIP and installs the matching player. Keep it private, because it contains code compiled from your disc. Gamma World, the USA player and the media come from the release, because their sources or game files are not in this tree.
 
 - The game code is compiled from the Europe executable. **tools/europe_addresses.json** lists where USA code and data sit in it. The adapters read a USA view of the generated code, so their pinned hashes still check every function they change. An address without a match stops the build.
 - **tools/make_disc_manifest.py** writes the file list of another disc for **Release-V1/Setup/Full**. A new edition also needs its own address table.
 - Saves belong to one edition, because the game rejects the other build's saves. Setup explains this when you import one.
 - The Russian text patch only fits the USA archives. A Europe installation uses the disc's English text and offers no Russian game text.
+- The asset list, slots and DDS tools of the SDK app only accept the USA or Russian archives. Mod creation, checks and ZIP packing work in a Europe installation.
 - The 1.0.x patches and updates replace the player with the USA one. Do not install them over a Europe installation.
 - Tested on a GTX 1650 at 1080p with a Europe ISO: import, intro movies, menus, saving, reloading and the start of the first mission on DirectX 12, DirectX 11 and Vulkan. The city and later missions are untested.
 
@@ -116,7 +118,7 @@ R15_Perry provided the reproduction and the original canvas experiment. The game
 
 ## Options added after 1.0.2
 
-The published setup does not have these yet. **BuildSetup.ps1** packages the launcher and the SDK from this tree, so its setup does. Both options are on the launcher's Settings page and in the [PC] section of **Gamma\settings.ini**.
+The published setup does not have these yet. **BuildSetup.ps1** packages the launcher, Studio and the SDK from this tree, so its setup does. Both options are on the launcher's Settings page and in the [PC] section of **Gamma\settings.ini**.
 
 | Option | Key | What it does |
 |---|---|---|

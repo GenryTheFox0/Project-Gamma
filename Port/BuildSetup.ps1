@@ -1,6 +1,7 @@
 <#
-Add the Europe player and this tree's launcher and SDK to a released Full Setup. The result installs from a USA GameStop or a Europe disc.
+Add the Europe player and this tree's launcher, Studio and SDK to a released Full Setup. The result installs from a USA GameStop or a Europe disc.
 Needs the Europe player from .\BuildPlayer.ps1 -Game <Europe default.xex>. The release is read as data and never started.
+The SDK app needs the Python packages in tools\sdk-requirements.txt.
 
   .\BuildSetup.ps1 -Release .\Project-GAMMA-V1-Full-Setup-1.0.1.exe -Update .\Project-GAMMA-V1-Particles-1.0.2.zip
 #>
@@ -22,6 +23,8 @@ $player=Join-Path $candidate 'GammaBeta4.exe'
 $table=Join-Path $candidate 'addresses.bin'
 foreach($file in $player,$table){if(!(Test-Path -LiteralPath $file)){throw "Missing $file. Build the Europe player first."}}
 New-Item -ItemType Directory -Force $work|Out-Null
+& $gammaPython -c 'import PyInstaller, numpy, PIL, tkinter'
+if($LASTEXITCODE){throw "Install the SDK packages first: & '$gammaPython' -m pip install -U -r '$PSScriptRoot\tools\sdk-requirements.txt'"}
 
 # The released setup is a .NET assembly. Read its resources without loading it for execution.
 $assembly=[Reflection.Assembly]::ReflectionOnlyLoad([IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $Release).Path))
@@ -81,7 +84,35 @@ try{
     & $compiler @arguments
     if($LASTEXITCODE){throw 'The launcher did not compile.'}
     $files=@{$name=$launcher}
-    foreach($file in Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'SDK') -File){$files["SDK/$($file.Name)"]=$file.FullName}
+
+    $name='Gamma Studio.exe'
+    $studio=Join-Path $PSScriptRoot 'Studio'
+    $files[$name]=Join-Path $work $name
+    $arguments=@('/nologo','/target:winexe','/codepage:65001','/platform:x64','/optimize+',"/win32icon:$icon","/out:$($files[$name])")
+    foreach($reference in 'System.Drawing','System.Windows.Forms','System.Web.Extensions','System.Core'){$arguments+="/r:$reference.dll"}
+    $arguments+="/resource:$(Join-Path $studio 'GS06Exo2BlackItalic.ttf'),Display"
+    foreach($source in 'Library','Studio'){$arguments+=Join-Path $studio "$source.cs"}
+    $arguments+=$canvas
+    & $compiler @arguments
+    if($LASTEXITCODE){throw 'Studio did not compile.'}
+
+    # The SDK app freezes the SDK scripts, so it is rebuilt together with them.
+    $app=Join-Path $work 'sdk-app'
+    & $gammaPython -B "$PSScriptRoot\tools\build_sdk_app.py" --icon $icon --output $app
+    if($LASTEXITCODE){throw 'The SDK app did not build.'}
+    foreach($entry in @($package.Entries)){
+        if($entry.FullName -match '^SDK/Runtime/|^licenses/SDK/(numpy|Pillow|pyinstaller|PyYAML|Python|Tk)\d*\.txt$'){$entry.Delete()}
+    }
+    function Add-Folder([string]$Folder,[string]$Prefix,[string]$Pattern='.'){
+        $base=(Resolve-Path -LiteralPath $Folder).Path.TrimEnd('\')
+        foreach($file in Get-ChildItem -LiteralPath $base -File -Recurse){
+            if($file.Name -match $Pattern){$files[$Prefix+$file.FullName.Substring($base.Length+1).Replace('\','/')]=$file.FullName}
+        }
+    }
+    Add-Folder (Join-Path $app 'SDK') 'SDK/'
+    Add-Folder (Join-Path $app 'licenses') 'licenses/'
+    Add-Folder (Join-Path $PSScriptRoot 'SDK') 'SDK/' '\.(py|md)$'
+    $files['licenses/THIRD-PARTY-NOTICES.txt']=Join-Path $PSScriptRoot 'licenses\THIRD-PARTY-NOTICES.txt'
     foreach($path in $files.Keys){
         $old=$package.GetEntry($path)
         if($old){$old.Delete()}

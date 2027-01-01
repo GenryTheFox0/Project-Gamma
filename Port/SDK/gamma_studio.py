@@ -408,7 +408,7 @@ def main():
         z=kit.export(ROOT,p);mod.install(ROOT,z,True)
         assert (ROOT/'Mods/SDKSmoke/ui/Loading.png').read_bytes()==(p/'ui/Loading.png').read_bytes()
         ui.gotref([('0x8249F8D0','Example','sample','')])
-        assert ui.map.get(0x8249F8D0)
+        assert ui.map,"SDK/addresses.bin was not loaded"  # Addresses differ per edition.
         ui.tabs.select(1);w.update_idletasks()
         b=kit.Catalog(ui.current_base())
         result={kind:len(b.scan(kind)) for kind in ('Textures','Models','Audio')}
