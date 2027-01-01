@@ -75,7 +75,6 @@ partial class Launcher {
     string AwardTitle(int n){return s.lang==1?titlesRu[n]:s.lang==3?titlesPt[n]:titles[n];}
     void OpenPage(int n){
         page=n;menu=0;focus=n==0?10:12+n;hover=-1;
-        if(page!=0)focus=12+page;
         if(page==3)awardPage=0;
         RefreshLibrary();Invalidate();
     }
@@ -92,11 +91,11 @@ partial class Launcher {
         bool user=Hot(17,705,7,143,50);Dot(C(0x3c5132),731,32,19);
         var pre=g.Save();using(var crop=new GraphicsPath()){crop.AddEllipse(714,15,34,34);g.SetClip(crop);g.DrawImage(fist,new Rectangle(714,15,34,34));}g.Restore(pre);
         Label(Player()+" "+s.profile,759,1,89,61,17,user?Lime:Paper);
-        var col=Hot(3,846,8,66,50)?Lime:Mid;
+        var col=Hot(3,846,8,66,50,L("Язык: русский","Language: English","Idioma: español","Idioma: português","Langue : français"))?Lime:Mid;
         Label(Gamma.Languages[s.lang],850,0,36,64,16,col,true,1);Glyph(886,22,0,col);
         RuleAt(925,21,925,43,Rule);
-        col=Hot(4,937,6,56,52)?Lime:Mid;RuleAt(957,36,973,36,col,2);
-        col=Hot(5,996,6,62,52)?Lime:Mid;RuleAt(1019,25,1033,39,col,2);RuleAt(1033,25,1019,39,col,2);
+        col=Hot(4,937,6,56,52,L("Свернуть","Minimize","Minimizar","Minimizar","Réduire"),true)?Lime:Mid;RuleAt(957,36,973,36,col,2);
+        col=Hot(5,996,6,62,52,CloseName(),true)?Lime:Mid;RuleAt(1019,25,1033,39,col,2);RuleAt(1033,25,1019,39,col,2);
     }
     void FillFade(int x,int y,int w,int h,Color a,Color b,float angle){
         var box=new Rectangle(x,y,w,h);
@@ -118,7 +117,7 @@ partial class Launcher {
     void CoverText(){
         var state=g.Save();g.TranslateTransform(82,121);
         using(var skew=new Matrix(1,0,-.11f,1,11,0)){g.MultiplyTransform(skew);}
-        Label("THE INCREDIBLE",12,0,336,43,27,Paper,true);
+        shift=121;Label("THE INCREDIBLE",12,0,336,43,27,Paper,true);shift=0;
         using(var path=new GraphicsPath()){
             var style=title.IsStyleAvailable(FontStyle.Bold)?FontStyle.Bold:FontStyle.Regular;
             path.AddString("HULK",title,(int)style,123,new Point(5,13),StringFormat.GenericTypographic);
@@ -151,7 +150,7 @@ partial class Launcher {
         using(var b=new SolidBrush(Ink))g.FillPolygon(b,new[]{new Point(135,354),new Point(135,374),new Point(149,364)});
         string launch=active!=IntPtr.Zero?L("ВЕРНУТЬСЯ","RESUME","VOLVER","VOLTAR","REPRENDRE"):L("ИГРАТЬ","PLAY","JUGAR","JOGAR","JOUER");
         Label(launch,162,332,135,60,24,Ink,true,1);
-        bool mu=Hot(84,338,334,59,59);
+        bool mu=Hot(84,338,334,59,59,MusicName(),true);
         Box(mu?Over:Color.FromArgb(200,24,31,29),338,334,59,59,7);
         for(int i=0;i<5;i++){
             int h=s.music&&s.volume>0?new[]{8,20,28,16,10}[i]:3;
@@ -163,7 +162,7 @@ partial class Launcher {
         Label(slide==0?L("Переулок","The alley","El callejón","O beco","La ruelle"):slide==1?L("Манхэттен","Manhattan","Manhattan","Manhattan","Manhattan"):L("Бразилия","Brazil","Brasil","Brasil","Brésil"),634,392,220,45,17,Paper,false,2);
         for(int i=0;i<2;i++){
             int x=888+i*122;
-            bool hot=Hot(85+i,x-20,394,40,41);Dot(hot?Lime:C(0x213028),x,415,17);
+            bool hot=Hot(85+i,x-20,394,40,41,i==0?L("Предыдущая картинка","Previous picture","Imagen anterior","Imagem anterior","Image précédente"):L("Следующая картинка","Next picture","Imagen siguiente","Próxima imagem","Image suivante"),true);Dot(hot?Lime:C(0x213028),x,415,17);
             int k=i==0?-1:1;
             RuleAt(x-3*k,409,x+3*k,415,hot?Ink:Paper,2);RuleAt(x-3*k,421,x+3*k,415,hot?Ink:Paper,2);
         }

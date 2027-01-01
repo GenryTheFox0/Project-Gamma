@@ -78,7 +78,9 @@ Check your profile, browse 50 achievements, open mods or change your graphics se
 | Get a sharper scene | Try 1440p. Display modes go up to 8K on compatible monitors. The internal limit is 1440p. |
 | See farther down the street | In PC Settings → City, try 3000 view distance and 150% block detail, then restart. |
 
-![Launcher settings and monitor controls](media/beta4/launcher-settings-en.png)
+![Launcher settings and monitor controls](media/v1/launcher-settings-en.png)
+
+Setup, the launcher and Gamma Studio also work without a mouse. Press Tab to move, Enter or Space to select, and the arrow keys to change sliders, tabs and lists. Screen readers can read the controls.
 
 ## Controls
 

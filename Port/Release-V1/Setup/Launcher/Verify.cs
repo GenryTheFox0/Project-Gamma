@@ -6,11 +6,12 @@ using System.Drawing.Imaging;
 partial class Launcher {
     void ScreenProof(string dir,string name){
         using(Bitmap b=new Bitmap(W,H,PixelFormat.Format32bppArgb)){
-            using(var ctx=Graphics.FromImage(b))Render(ctx);
+            using(var ctx=Graphics.FromImage(b))Preview(ctx);
             b.Save(Path.Combine(dir,name+".png"),ImageFormat.Png);
         }
     }
     void Check(bool success,string what){if(!success)throw new InvalidOperationException(what);}
+    int AdjustFrom(int id,Keys key){focus=id;Adjust(key,false);return focus;}
     void Verify(string dir){
         string file=Path.Combine(dir,"settings-test.ini");
         if(File.Exists(file))throw new IOException("Use a fresh preview folder");
@@ -29,6 +30,12 @@ partial class Launcher {
         baseline=s.Fingerprint();
         previewTime=38;
         ScreenProof(dir,"play");
+        foreach(int old in new[]{12,120,133,20})Check(AdjustFrom(old,Keys.Right)==old+1,"Arrow key from "+old);
+        Check(AdjustFrom(22,Keys.Right)==22&&AdjustFrom(122,Keys.Down)==125&&AdjustFrom(12,Keys.End)==16,"Arrow keys at the edge");
+        InvokeItem(22);InvokeItem(121);
+        AdjustFrom(41,Keys.Home);Check(s.fps==30,"Slider Home");
+        AdjustFrom(41,Keys.Right);Check(s.fps==31,"Slider arrow");
+        InvokeItem(40);keyboard=false;
         InvokeItem(13);ScreenProof(dir,"profiles");
         InvokeItem(15);ScreenProof(dir,"awards");
         InvokeItem(14);ScreenProof(dir,"mods");

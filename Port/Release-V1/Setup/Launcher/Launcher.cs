@@ -12,28 +12,21 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Project GAMMA")]
 [assembly: AssemblyCompany("GenryTheFox")]
 [assembly: AssemblyVersion("1.0.2.0")]
-partial class Launcher : Form {
+partial class Launcher : DrawnWindow {
     const int W=1080,H=746;
     const int Start=56,End=538;
     static Color C(int rgb){return Color.FromArgb(255,rgb>>16,(rgb>>8)&255,rgb&255);}
     static readonly Color Ink=C(0x0d1110),Paper=C(0xf0f4eb),Lime=C(0xc0fa3d),Mid=C(0xa6b1aa),
-        Dim=C(0x738079),Card=C(0x1d2422),Over=C(0x29332e),Rule=C(0x303935);
+        Dim=C(0x8a9890),Card=C(0x1d2422),Over=C(0x29332e),Rule=C(0x303935);
     Graphics g;
     Choices s;
     string baseline;
-    bool proof,dragging,keyboard;
-    int hover=-1,focus=10,menu=0,index=0;
-    float scale=1;
+    bool proof,dragging;
+    int menu=0,index=0,shift=0;
     IntPtr active;
     Timer timer=new Timer();
     string notice="";
     DateTime deadline;
-    sealed class HitBox {
-        public int id;
-        public Rectangle box;
-        public HitBox(int i,Rectangle r){id=i;box=r;}
-    }
-    readonly List<HitBox> hits=new List<HitBox>();
     PrivateFontCollection fonts=new PrivateFontCollection();
     readonly List<IntPtr> allocated=new List<IntPtr>();
     FontFamily title,body;
@@ -44,7 +37,7 @@ partial class Launcher : Form {
         allocated.Add(Canvas.AddFont(fonts,Asset(name)));
     }
     internal Launcher(bool testing){
-        proof=testing;
+        proof=testing;focus=10;
         Gamma.Displays();s=new Choices(Gamma.Config);baseline=s.Fingerprint();
         Text="Project GAMMA";BackColor=Ink;DoubleBuffered=true;KeyPreview=true;
         FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.CenterScreen;
@@ -111,6 +104,7 @@ partial class Launcher : Form {
     void RuleAt(int x,int y,int x1,int y1,Color c,float width=1){Canvas.Line(g,c,x,y,x1,y1,width);}
     void Dot(Color c,int x,int y,int r){using(var b=new SolidBrush(c))g.FillEllipse(b,x-r,y-r,2*r,2*r);}
     void Label(string str,int x,int y,int w,int h,int size,Color c,bool bold=false,int alignment=0){
+        AddText(str,x,y+shift,w,h);
         using(var b=new SolidBrush(c))using(var f=(StringFormat)StringFormat.GenericTypographic.Clone()){
             f.Alignment=(StringAlignment)alignment;f.LineAlignment=StringAlignment.Center;
             f.FormatFlags|=StringFormatFlags.NoWrap;f.Trimming=StringTrimming.EllipsisCharacter;
@@ -119,10 +113,27 @@ partial class Launcher : Form {
             g.DrawString(str,face,b,new RectangleF(x,y,w,h),f);
         }
     }
-    bool Hot(int id,int x,int y,int w,int h){
-        hits.Add(new HitBox(id,new Rectangle(x,y,w,h)));
-        if(keyboard&&focus==id)RuleAt(x+6,y+h-2,x+w-6,y+h-2,Lime,2);
-        return hover==id||(keyboard&&focus==id);
+    // Without a name, the text drawn inside the control names it.
+    bool Hot(int id,int x,int y,int w,int h,string name=null,bool icon=false){
+        var z=AddZone(id,x,y+shift,w,h,name);
+        z.icon=icon;Describe(z);
+        return Lit(id);
+    }
+    void Describe(Zone z){
+        int id=z.id;bool on=false;
+        if(menu!=0&&id>=100&&id<150){z.role=AccessibleRole.ListItem;on=menu==3?id-100==s.lang:menu==30?id-101==s.screen:Gamma.Order[id-100]==s.scene;}
+        else if(id>=12&&id<=16){z.role=AccessibleRole.PageTab;on=page==id-12;}
+        else if(id>=130&&id<135){z.role=AccessibleRole.PageTab;on=awardPage==id-130;}
+        else if(id>=20&&id<=22){z.role=AccessibleRole.RadioButton;on=s.renderer==id-20;}
+        else if(id>=120&&id<=125){z.role=AccessibleRole.RadioButton;on=s.profile==id-119;}
+        else if(id==44){z.role=AccessibleRole.CheckButton;on=s.sync;}
+        else if(id==145&&hdPresent){z.role=AccessibleRole.CheckButton;on=hdEnabled;}
+        else if(id==3||id==30||id==31){z.role=AccessibleRole.ButtonDropDown;z.state=AccessibleStates.HasPopup;}
+        else if(id==41){z.role=AccessibleRole.Slider;z.value=s.fps+" FPS";}
+        else if(id==81){z.role=AccessibleRole.Slider;z.value=s.volume+"%";}
+        else if(id==83){z.role=AccessibleRole.Slider;z.value=previewTime/60+":"+(previewTime%60).ToString("00");}
+        else if(id>=50&&id<=52||id>=70&&id<74)z.role=AccessibleRole.Link;
+        if(on)z.state=z.role==AccessibleRole.RadioButton||z.role==AccessibleRole.CheckButton?AccessibleStates.Checked:AccessibleStates.Selected;
     }
     void Glyph(int x,int y,int what,Color c){
         using(var p=new Pen(c,1.8f)){
@@ -155,7 +166,7 @@ partial class Launcher : Form {
     }
     void Picker(int id,int x,int w,string caption,string value){
         Label(caption,x,411,w,28,17,Mid);
-        bool hot=Hot(id,x,450,w,49);
+        bool hot=Hot(id,x,450,w,49,caption+" "+value);
         Box(hot||menu==id?Over:Card,x,450,w,49,6);
         Label(value,x+17,449,w-58,49,20,Paper);
         Glyph(x+w-37,464,0,hot?Lime:Mid);
@@ -174,10 +185,11 @@ partial class Launcher : Form {
         Picker(31,747,285,L("Разрешение 3D","3D resolution","Resolución 3D","Resolução 3D","Résolution 3D"),Gamma.Scene[s.scene]);
         string hz=Gamma.desktopRate+Freq();
         Label(Gamma.desktopX+" × "+Gamma.desktopY+"  ·  "+hz,551,412,170,28,14,Dim,false,2);
-        Label(L("Лимит кадров","Frame rate limit","Límite de FPS","Limite de FPS","Limite d’images"),48,524,190,33,19,Paper);
+        string limit=L("Лимит кадров","Frame rate limit","Límite de FPS","Limite de FPS","Limite d’images");
+        Label(limit,48,524,190,33,19,Paper);
         bool target=Hot(40,234,524,221,33);
         Label(L("Как у монитора","Match display","Igualar pantalla","Usar monitor","Suivre l’écran")+"  "+hz,234,524,221,33,16,target?Paper:Lime);
-        bool h=Hot(41,43,560,511,46);
+        bool h=Hot(41,43,560,511,62,limit);
         int px=Knob(s.fps);
         Box(C(0x3c4741),Start,579,End-Start,6,3);Box(Lime,Start,579,Math.Max(6,px-Start),6,3);
         foreach(int point in new[]{30,60,120,165,200,240}){
@@ -189,17 +201,17 @@ partial class Launcher : Form {
         Box(Card,566,560,156,46,5);
         for(int i=0;i<2;i++){
             int x=566+i*120;
-            var col=Hot(42+i,x,560,36,46)?Lime:Mid;
+            var col=Hot(42+i,x,560,36,46,limit+(i==0?" −1":" +1"))?Lime:Mid;
             RuleAt(x+12,583,x+24,583,col,2);if(i==1)RuleAt(x+18,577,x+18,589,col,2);
         }
         Label(s.fps+" FPS",600,558,88,47,20,Paper,true,1);
         Label(SyncName(),747,525,286,31,17,Mid);
-        bool sync=Hot(44,747,560,285,46);
+        bool sync=Hot(44,747,560,285,46,SyncName());
         Box(sync?Over:Card,747,560,285,46,5);
         Label(s.sync?L("Включена","On","Activada","Ligada","Activée"):L("Выключена","Off","Desactivada","Desligada","Désactivée"),765,559,165,46,18,Paper);
         Box(s.sync?Lime:C(0x516058),967,572,46,22,11);Dot(s.sync?Ink:Paper,s.sync?1001:979,583,8);
         if(s.sync&&s.fps>(s.screen>0?Gamma.Hz[s.screen]:Gamma.desktopRate))
-            Label(L("V-Sync ограничивает частоту экрана","V-Sync limits output to the display","V-Sync limita la salida","V-Sync limita a saída","La V-Sync limite le débit"),747,608,286,26,15,C(0xe4c38b));
+            Label(L("V-Sync ограничивает частоту экрана.","V-Sync limits output to the display.","V-Sync limita la salida.","V-Sync limita a saída.","La V-Sync limite le débit."),747,608,286,26,15,C(0xe4c38b));
     }
 }
 

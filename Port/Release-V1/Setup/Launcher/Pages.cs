@@ -10,6 +10,7 @@ partial class Launcher {
         MusicBar();
         RuleAt(459,663,459,699,Rule);
         if(notice!=""){
+            AddAlert(notice,471,655,548,50);
             Label(notice,471,655,548,50,18,Lime,false,1);return;
         }
         int[] starts={478,589,718};
@@ -67,7 +68,10 @@ partial class Launcher {
         if(mods.Count==0){
             Box(Card,48,209,603,165,10);
             Glyph(78,242,3,Lime);
-            Label(L("Моды выключены","No active mods","Sin mods activos","Nenhum mod ativo","Aucun mod actif"),78,283,535,51,27,Paper,true);
+            Label(L("Моды выключены","No active mods","Sin mods activos","Nenhum mod ativo","Aucun mod actif"),78,275,535,45,27,Paper,true);
+            Label(studio?L("Включи моды в Gamma Studio и обнови список.","Enable mods in Gamma Studio, then select Refresh.","Activa mods en Gamma Studio y pulsa Actualizar.","Ative mods no Gamma Studio e selecione Atualizar.","Activez des mods dans Gamma Studio, puis Actualiser."):
+                L(@"Впиши папки модов в Mods\enabled.txt и обнови список.",@"List mod folders in Mods\enabled.txt, then select Refresh.",@"Añade las carpetas a Mods\enabled.txt y pulsa Actualizar.",@"Liste as pastas em Mods\enabled.txt e selecione Atualizar.",@"Ajoutez les dossiers à Mods\enabled.txt, puis Actualiser."),
+                78,320,543,28,17,Mid);
         }
         for(int i=0;i<mods.Count&&i<7;i++){
             int y=205+i*55;
@@ -111,9 +115,10 @@ partial class Launcher {
     }
     void Options(){
         Label(L("Выбери рендер, экран и частоту кадров для игры.","Choose a renderer, display mode and frame rate.","Elige el motor gráfico, la pantalla y los FPS.","Escolha o renderizador, a tela e os FPS.","Choisissez le rendu, l’écran et les images par seconde."),48,145,966,38,19,Mid);
-        var saved=g.Save();g.TranslateTransform(0,-201);Video();g.Restore(saved);
-        for(int i=0;i<hits.Count;i++)if(hits[i].id>=20&&hits[i].id<=44){var rect=hits[i].box;rect.Y-=201;hits[i].box=rect;}
-        RuleAt(48,462,1032,462,Rule);
+        shift=-201;
+        var saved=g.Save();g.TranslateTransform(0,shift);Video();g.Restore(saved);
+        shift=0;
+        RuleAt(48,452,1032,452,Rule);
         string[] names={
             L("Текстуры • детализация","Texture detail","Detalle de texturas","Detalhe das texturas","Détail des textures"),
             L("Свечение","Bloom","Resplandor","Brilho","Bloom"),
@@ -126,7 +131,7 @@ partial class Launcher {
         var levels=new[]{L("Выкл.","Off","No","Não","Non"),L("Низк.","Low","Bajo","Baixo","Bas"),
             L("Средн.","Medium","Medio","Médio","Moyen"),L("Выс.","High","Alto","Alto","Haut")};
         for(int i=0;i<names.Length;i++){
-            int x=48+(i%3)*332,y=468+(i/3)*46,v=s.fine[i];
+            int x=48+(i%3)*332,y=461+(i/3)*46,v=s.fine[i];
             bool hot=Hot(150+i,x,y,320,44);
             Box(hot?Over:Card,x,y,320,44,6);
             Label(names[i],x+13,y,215,44,16,Paper);

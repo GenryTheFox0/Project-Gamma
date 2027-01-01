@@ -16,17 +16,15 @@ using Timer=System.Windows.Forms.Timer;
 [assembly:System.Reflection.AssemblyCompany("GenryTheFox")]
 [assembly:System.Reflection.AssemblyVersion("1.0.1.0")]
 
-sealed class GammaSetup:Form {
+sealed class GammaSetup:DrawnWindow {
     const int W=1168,H=640;
     static readonly Color green=Art.Lime,ink=Art.Ink,white=Art.Paper,dim=Art.Faint,panel=Color.FromArgb(22,33,36);
     readonly TextBox source=new TextBox(),dest=new TextBox();
-    readonly Dictionary<int,Rectangle> hot=new Dictionary<int,Rectangle>();
     readonly Stopwatch ticker=Stopwatch.StartNew();
     readonly Timer timer=new Timer();
     CancellationTokenSource job;
-    readonly float scale;
     Bitmap bg;Graphics g;
-    int hover=-1,press=-1,focus=-1,percent;
+    int press=-1,percent;
     bool busy,done,dragging,custom;
     bool[] snapshot;
     readonly Options options;
@@ -62,14 +60,12 @@ sealed class GammaSetup:Form {
             if(files!=null && files.Length==1)source.Text=files[0];
             else error=T("Выбери один файл или одну папку с игрой.","Choose one game file or folder.");
             Invalidate();};
-        MouseMove+=(s,e)=>{int id=Find(e.Location);if(id!=hover){hover=id;Cursor=hover>=0?Cursors.Hand:Cursors.Default;Invalidate();}};
-        MouseDown+=(s,e)=>{if(e.Button!=MouseButtons.Left)return;press=Find(e.Location);
+        MouseMove+=(s,e)=>PointerMoved(e.Location);
+        MouseDown+=(s,e)=>{if(e.Button!=MouseButtons.Left)return;press=At(e.Location);
             if(press==-1 && (e.Y<64*scale||e.X<363*scale)){Canvas.ReleaseCapture();Canvas.SendMessage(Handle,161,new IntPtr(2),IntPtr.Zero);}};
-        MouseUp+=(s,e)=>{int id=Find(e.Location);if(id>=0&&id==press)Act(id);press=-1;};
-        MouseLeave+=(s,e)=>{hover=-1;Invalidate();};
+        MouseUp+=(s,e)=>{int id=At(e.Location);if(id>=0&&id==press)Act(id);press=-1;};
         KeyDown+=(s,e)=>{
-            if(e.KeyCode==Keys.Enter){Act(focus>=0?focus:(custom?32:10));e.SuppressKeyPress=true;}
-            if(e.KeyCode==Keys.Space && focus>=0&&!source.Focused&&!dest.Focused){Act(focus);e.SuppressKeyPress=true;}
+            if(e.KeyCode==Keys.Enter){Act(custom?32:10);e.SuppressKeyPress=true;}
             if(e.KeyCode==Keys.Escape){Act(custom?31:2);e.SuppressKeyPress=true;}
             if(!custom&&e.Control&&e.KeyCode==Keys.O){Act(4);e.SuppressKeyPress=true;}
 
@@ -111,15 +107,11 @@ sealed class GammaSetup:Form {
         if(!dest.Focused)dest.Select(0,0);
     }
     Rectangle Rect(int x,int y,int w,int h){return new Rectangle((int)(scale*x),(int)(scale*y),(int)(scale*w),(int)(scale*h));}
-    int Find(Point p){foreach(var q in hot)if(q.Value.Contains((int)(p.X/scale),(int)(p.Y/scale)))return q.Key;return -1;}
-    protected override bool ProcessCmdKey(ref Message m,Keys key){
-        if(key==Keys.Tab||key==(Keys.Shift|Keys.Tab)){
-            var ids=hot.Keys.Where(i=>i!=1 && i!=2 && i!=3).ToList();if(ids.Count>0){
-                int i=ids.IndexOf(focus);focus=ids[(i+(key==Keys.Tab?1:ids.Count-1))%ids.Count];
-                ActiveControl=null;Invalidate();return true;
-            }
-        }
-        return base.ProcessCmdKey(ref m,key);
+    protected override void Press(int id){Act(id);}
+    protected override bool Navigate(Keys key){
+        var z=keyboard?ZoneOf(focus):null;
+        if(z!=null&&z.role==AccessibleRole.RadioButton){int other=focus>24?51-focus:41-focus;Act(other);FocusZone(other);}
+        return true;
     }
     void Browse(bool game){
         using(var d=new FolderBrowserDialog()){
@@ -134,22 +126,21 @@ sealed class GammaSetup:Form {
         }
     }
     void Act(int id){
-        focus=-1;
         try{
             if(id==1){WindowState=FormWindowState.Minimized;return;}
-            if(id==2){if(busy){if(job!=null)job.Cancel();}else Close();return;}
+            if(id==2||id==9){if(busy){if(job!=null)job.Cancel();}else Close();return;}
             if(busy)return;
             if(id==3){options.UiEnglish=!options.UiEnglish;error="";Invalidate();return;}
             if(id==30){
                 snapshot=new[]{options.Fps60,options.Eggman,options.Studio,options.Sdk,shortcut};
-                custom=true;ActiveControl=null;error="";LayoutFields();Invalidate();return;
+                custom=true;focus=options.Fps60?26:25;ActiveControl=null;error="";LayoutFields();Invalidate();return;
             }
             if(id==31||id==32){
                 if(id==31&&snapshot!=null){
                     options.Fps60=snapshot[0];options.Eggman=snapshot[1];options.Studio=snapshot[2];
                     options.Sdk=snapshot[3];shortcut=snapshot[4];
                 }
-                custom=false;error="";LayoutFields();Invalidate();return;
+                custom=false;focus=30;error="";LayoutFields();Invalidate();return;
             }
             if(custom&&id!=7&&(id<22||id>26))return;
             if(id==10){if(done){Launch();return;}BeginInstall();return;}
@@ -255,7 +246,7 @@ sealed class GammaSetup:Form {
             error=T("Выбери папку установки кнопкой «Изменить».","Use Change to choose an installation folder.");
             Invalidate();return;
         }
-        percent=0;error="";phase=T("Подготовка","Preparing");detail="";busy=true;LayoutFields();Invalidate();
+        percent=0;error="";phase=T("Подготовка","Preparing");detail="";busy=true;focus=2;LayoutFields();Invalidate();
         job=new CancellationTokenSource();
         var token=job.Token;
         try{
@@ -271,19 +262,24 @@ sealed class GammaSetup:Form {
             if(shortcut)try{Shortcut(path);}catch{error=T(@"Запусти Gamma\Direct\GAMMA.exe из папки установки.",@"Open Gamma\Direct\GAMMA.exe in the installation folder.");}
         }catch(OperationCanceledException){error=T("Установка отменена.","Setup cancelled.");}
         catch(Exception ex){error=ex.Message;}
-        finally{busy=false;LayoutFields();job.Dispose();job=null;Invalidate();}
+        finally{busy=false;focus=10;LayoutFields();job.Dispose();job=null;Invalidate();}
     }
-    void TextAt(string s,int x,int y,int n,Color c,bool black=false){Art.Draw(g,s,x,y,n,c,black);}
+    void TextAt(string s,int x,int y,int n,Color c,bool black=false){AddText(s,x,y,n*s.Length/2,n*4/3);Art.Draw(g,s,x,y,n,c,black);}
     void Box(int x,int y,int w,int h,Color c){Canvas.Box(g,c,x,y,w,h);}
     void Line(int x,int y,int X,int Y,Color c,int n=1){Canvas.Line(g,c,x,y,X,Y,n);}
     void Info(string s,int x,int y,int w,int h,int n,Color c){
+        AddText(s,x,y,w,h);
         using(var br=new SolidBrush(c))using(var sf=new StringFormat(StringFormat.GenericTypographic)){
             sf.Trimming=StringTrimming.EllipsisCharacter;g.DrawString(s,Art.Font(n,false),br,new RectangleF(x,y,w,h),sf);
         }
     }
-    bool Hot(int id,int x,int y,int w,int h){hot[id]=new Rectangle(x,y,w,h);return hover==id||focus==id;}
-    void Button(int id,int x,int y,int w,int h,string t,bool main=false){
-        bool over=Hot(id,x,y,w,h);
+    bool Hot(int id,int x,int y,int w,int h,string name,AccessibleRole role=AccessibleRole.PushButton,bool on=false){
+        var z=AddZone(id,x,y,w,h,name);
+        z.role=role;z.icon=id==1||id==9;if(on)z.state=AccessibleStates.Checked;
+        return Lit(id);
+    }
+    void Button(int id,int x,int y,int w,int h,string t,bool main=false,string name=null){
+        bool over=Hot(id,x,y,w,h,name??t);
         var pts=new[]{new Point(x+10,y),new Point(x+w,y),new Point(x+w,y+h-10),new Point(x+w-10,y+h),new Point(x,y+h),new Point(x,y+10)};
         using(var f=new LinearGradientBrush(new Rectangle(x,y-1,w,h+2),
           main?(over?Color.FromArgb(240,255,170):green):Color.FromArgb(34,49,49),main?Color.FromArgb(151,204,21):panel,90f))g.FillPolygon(f,pts);
@@ -318,14 +314,14 @@ sealed class GammaSetup:Form {
         else{Line(x+4,y+9,x+8,y+14,ink,2);Line(x+8,y+14,x+16,y+5,ink,2);}
     }
     void Choice(int id,int x,int y,int w,string caption,bool selected){
-        var over=Hot(id,x,y,w,34);
+        var over=Hot(id,x,y,w,34,caption,AccessibleRole.RadioButton,selected);
         Box(x,y,w,34,selected?green:over?rule:panel);
         if(over)Line(x,y+33,x+w,y+33,white);
         using(var b=new SolidBrush(selected?ink:white))using(var fmt=new StringFormat{Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center})
             g.DrawString(caption,Art.Font(15,false),b,new RectangleF(x,y,w,34),fmt);
     }
     void Row(int id,int y,string caption,string sub,bool on,string tag){
-        bool over=Hot(id,401,y,723,57);
+        bool over=Hot(id,401,y,723,57,caption+". "+sub,AccessibleRole.CheckButton,on);
         Box(401,y,723,57,over?Color.FromArgb(34,53,56):on?Color.FromArgb(20,35,37):Color.FromArgb(16,28,30));
         if(on)Box(401,y,3,57,teal);
         Tick(417,y+18,on,over);
@@ -338,6 +334,7 @@ sealed class GammaSetup:Form {
     }
 
     void Label(string t,int x,int y,int w,int h,int size,Color color,bool bold=false,bool center=false){
+        AddText(t,x,y,w,h);
         using(var b=new SolidBrush(color))using(var format=Canvas.SingleLine(center))
             g.DrawString(t,Art.Font(size,bold),b,new RectangleF(x,y,w,h),format);
     }
@@ -357,7 +354,8 @@ sealed class GammaSetup:Form {
     }
     void SourceCard(){
         bool ready=!String.IsNullOrWhiteSpace(source.Text);
-        bool over=dragging||hover==12||focus==12;
+        AddZone(12,401,104,723,170).backdrop=true;
+        bool over=dragging||hover==12;
         var edge=over?green:ready?teal:Color.FromArgb(108,150,95);
         var pts=new[]{new Point(417,104),new Point(1123,104),new Point(1123,258),new Point(1107,274),new Point(401,274),new Point(401,120)};
         using(var b=new LinearGradientBrush(new Rectangle(401,104,723,170),
@@ -381,7 +379,6 @@ sealed class GammaSetup:Form {
         }
         Button(4,555,199,175,46,T("Выбрать файл","Choose file"));
         Button(5,742,199,178,46,T("Выбрать папку","Choose folder"));
-        Hot(12,401,104,723,170);
     }
     string Summary(){
         var values=new List<string>();
@@ -395,11 +392,13 @@ sealed class GammaSetup:Form {
     }
     void Initial(){
         SourceCard();
-        Label(T("Куда установить","Installation folder"),401,290,407,34,19,white,true);
+        string target=T("Куда установить","Installation folder");
+        AddZone(8,401,329,568,46,target).field=dest;dest.AccessibleName=target;
+        Label(target,401,290,407,34,19,white,true);
         Box(401,329,568,46,panel);
         Line(401,375,969,375,dest.Focused?green:rule);
         if(preview)Label(dest.Text,417,329,543,46,16,white);
-        Button(6,982,329,142,46,T("Изменить","Change"));
+        Button(6,982,329,142,46,T("Изменить","Change"),false,T("Изменить папку установки","Change installation folder"));
         Label(T("Язык игры","Game language"),401,393,175,36,18,white,true);
         Choice(20,584,395,102,"Русский",!options.English);
         Choice(21,688,395,101,"English",options.English);
@@ -426,27 +425,23 @@ sealed class GammaSetup:Form {
         Row(22,289,T("Скин Eggman","Eggman skin"),T("Заменить облик Халка. Скин включится при первом запуске.","Replace Hulk’s appearance. The skin is enabled at first launch."),options.Eggman,T("Автор   /   DeathCold","By   /   DeathCold"));
         Row(23,353,"Gamma Studio",T("Включай моды и меняй их порядок. Для ZIP нужны SDK и Python 3.10+.","Manage mods and load order. ZIP tools require the SDK and Python 3.10+."),options.Studio,T("Менеджер модов","Mod manager"));
         Row(24,417,"SDK  +  Gamma World",T("Редактор уровней и инструменты для модов. Для скриптов нужен Python 3.10+.","Level editor and mod tools. Scripts require Python 3.10+."),options.Sdk,T("Для авторов","Creator tools"));
-        bool check=Hot(7,401,486,510,45);
-        Tick(402,498,shortcut,check);TextAt(T("Создать ярлык игры на рабочем столе","Create a desktop shortcut for the game"),437,497,16,check?green:white);
+        string link=T("Создать ярлык игры на рабочем столе","Create a desktop shortcut for the game");
+        bool check=Hot(7,401,486,510,45,link,AccessibleRole.CheckButton,shortcut);
+        Tick(402,498,shortcut,check);TextAt(link,437,497,16,check?green:white);
         Label(T("Нажми «Готово», чтобы вернуться к установке.","Select Done to return to setup."),401,528,720,28,15,dim);
     }
     void ShowState(){
-        hot.Clear();Poster();
+        Poster();
         Label(custom?T("Настройка игры","Customize your game"):T("Установка игры","Game setup"),401,18,417,57,35,white,true);
-        if(!busy){
-            Label(T("Установщик","Setup"),840,21,114,42,15,dim);
-            Button(3,947,24,81,35,options.UiEnglish?"EN / RU":"RU / EN");
-        }
-        var c=Hot(1,1051,10,46,58)?green:dim;Line(1066,44,1082,44,c,2);
-        c=Hot(2,1099,10,53,58)?green:dim;Line(1119,32,1132,45,c,2);Line(1132,32,1119,45,c,2);
         Line(401,84,1124,84,rule);
         if(!busy&&!done){
             if(custom)OptionsPage();else Initial();
         }else if(busy){
             TextAt(T("Установка Project Gamma","Installing Project Gamma"),401,137,32,white,true);
             TextAt(percent+"%",398,203,75,green,true);
+            var bar=AddZone(-1,402,317,720,12,phase);bar.role=AccessibleRole.ProgressBar;bar.value=percent+"%";
             Box(402,317,720,12,panel);Box(402,317,720*percent/100,12,green);
-            if(percent>6)Box(402+(int)(ticker.ElapsedMilliseconds/9%Math.Max(1,720*percent/100-19)),317,18,12,white);
+            if(percent>6&&Canvas.Animated())Box(402+(int)(ticker.ElapsedMilliseconds/9%Math.Max(1,720*percent/100-19)),317,18,12,white);
             TextAt(phase,401,360,21,white,true);
             Info(detail,401,402,716,90,16,dim);
         }else{
@@ -462,17 +457,23 @@ sealed class GammaSetup:Form {
             Button(33,656,438,320,44,T("Перенести сохранение","Import save"));
             Button(11,403,438,237,44,T("Открыть папку","Open folder"));
         }
+        if(error!="")AddAlert(error,401,532,723,36);
         if(error!="")Info(error,401,532,723,36,14,Color.FromArgb(255,169,114));
         Line(401,570,1124,570,rule);
         if(!busy)Button(custom?32:10,838,581,286,45,custom?T("Готово","Done"):done?T("Играть","Play"):T("Установить","Install"),true);
         Button(custom?31:2,401,581,143,45,done?T("Закрыть","Close"):T("Отмена","Cancel"));
+        // Last in the Tab order, so that the keyboard starts with the game file.
+        if(!busy){
+            Label(T("Установщик","Setup"),840,21,114,42,15,dim);
+            Button(3,947,24,81,35,options.UiEnglish?"EN / RU":"RU / EN",false,T("Язык установщика: русский","Setup language: English"));
+        }
+        var c=Hot(1,1051,10,46,58,T("Свернуть","Minimize"))?green:dim;Line(1066,44,1082,44,c,2);
+        c=Hot(9,1099,10,53,58,busy?T("Отменить установку","Cancel setup"):T("Закрыть","Close"))?green:dim;Line(1119,32,1132,45,c,2);Line(1132,32,1119,45,c,2);
     }
-    protected override void OnPaint(PaintEventArgs e){
-        g=e.Graphics;Art.Quality(g);g.ScaleTransform(scale,scale);ShowState();g=null;
-    }
+    protected override void Render(Graphics ctx){g=ctx;Art.Quality(g);ShowState();g=null;}
     public void Preview(string file){
         using(var bmp=new Bitmap(W,H))using(var ctx=Graphics.FromImage(bmp)){
-            g=ctx;Art.Quality(g);ShowState();g=null;
+            Preview(ctx);
             using(var stream=new FileStream(file,FileMode.CreateNew,FileAccess.Write))bmp.Save(stream,ImageFormat.Png);
         }
     }

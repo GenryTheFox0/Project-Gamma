@@ -10,7 +10,7 @@ using System.Collections.Generic;
 
 partial class Launcher {
     void Dropdown(int id){
-        hits.Clear();int n=id==30?Gamma.Width.Length+1:id==31?8:5;
+        zones.Clear();int n=id==30?Gamma.Width.Length+1:id==31?8:5;
         int x=id==30?430:id==31?747:816;
         int w=id==30?292:id==31?285:193;
         int step=id==30?Math.Min(35,(H-44)/n):35;int h=step*n+12;int top=id==3?61:Math.Min(305,H-h-22);
@@ -31,14 +31,15 @@ partial class Launcher {
             else if(sel){RuleAt(x+w-30,y+step/2,x+w-26,y+step/2+4,Lime,2);RuleAt(x+w-26,y+step/2+4,x+w-18,y+step/2-5,Lime,2);}
         }
     }
+    string CloseName(){return L("Закрыть","Close","Cerrar","Fechar","Fermer");}
     void SupportPanel(){
-        hits.Clear();
+        zones.Clear();
         Box(Color.FromArgb(182,2,6,5),0,0,W,H);
         const int x=321,y=150,w=438,h=448;
         Box(Rule,x-1,y-1,w+2,h+2,12);Box(C(0x131a17),x,y,w,h,12);
         Glyph(x+31,y+33,4,Lime);
         Label(Support(),x+65,y+14,w-134,52,25,Paper,true);
-        bool hot=Hot(9,x+w-63,y+15,46,46);
+        bool hot=Hot(9,x+w-63,y+15,46,46,CloseName(),true);
         Color c=hot?Paper:Mid;RuleAt(x+w-47,y+32,x+w-33,y+46,c,2);RuleAt(x+w-33,y+32,x+w-47,y+46,c,2);
         Label(L("Проект бесплатный. Поддержка по желанию.","The project is free. Support is optional.","El proyecto es gratuito. El apoyo es opcional.","O projeto é grátis. Apoie se quiser.","Le projet est gratuit. Le soutien est facultatif."),x+31,y+68,w-62,26,17,Mid);
         for(int i=0;i<4;i++){
@@ -48,10 +49,10 @@ partial class Launcher {
             Label(Gamma.Sites[i+3],x+49,py,w-126,56,20,hot?Lime:Paper);
             Glyph(x+w-71,py+18,5,hot?Lime:Mid);
         }
-        Label(L("Ссылка откроется в браузере","Links open in your browser","Los enlaces se abren en el navegador","Abre no navegador","Liens ouverts dans le navigateur"),x+27,y+h-57,w-54,39,16,Dim,false,1);
+        Label(L("Ссылка откроется в браузере.","Links open in your browser.","Los enlaces se abren en el navegador.","Os links abrem no navegador.","Les liens s’ouvrent dans le navigateur."),x+27,y+h-57,w-54,39,16,Dim,false,1);
     }
-    void Render(Graphics ctx){
-        g=ctx;hits.Clear();
+    protected override void Render(Graphics ctx){
+        g=ctx;
         g.SmoothingMode=SmoothingMode.AntiAlias;g.PixelOffsetMode=PixelOffsetMode.HighQuality;
         g.InterpolationMode=InterpolationMode.HighQualityBicubic;g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
         g.Clear(Ink);HeaderIV();
@@ -61,28 +62,19 @@ partial class Launcher {
         if(menu==53)SupportPanel();else if(menu!=0)Dropdown(menu);
         using(var p=new Pen(C(0x303b36)))g.DrawRectangle(p,0,0,W-1,H-1);
     }
-    protected override void OnPaint(PaintEventArgs e){e.Graphics.ScaleTransform(scale,scale);Render(e.Graphics);}
-    int Hit(int x,int y){
-        for(int i=hits.Count-1;i>=0;i--)if(hits[i].box.Contains(x,y))return hits[i].id;
-        return -1;
-    }
-    void Toast(string t){notice=t;deadline=DateTime.UtcNow.AddSeconds(3);Invalidate();}
+    void Toast(string t){notice=t;deadline=DateTime.UtcNow.AddSeconds(6);Invalidate();}
     void SetCap(int x){s.fps=Gamma.Clip(30+(int)Math.Round((x-Start)*210.0/(End-Start)),30,240);}
     void Change(int delta){s.fps=Gamma.Clip(s.fps+delta,30,240);Invalidate();}
     protected override void OnMouseMove(MouseEventArgs e){
-        base.OnMouseMove(e);keyboard=false;
-        int x=(int)(e.X/scale),y=(int)(e.Y/scale);
-        if(musicDrag){MusicVolume(x);return;}
-        if(dragging){SetCap(x);Invalidate();return;}
-        int hit=Hit(x,y);
-        if(hover!=hit){hover=hit;Cursor=hover<0?Cursors.Default:Cursors.Hand;Invalidate();}
+        base.OnMouseMove(e);
+        if(musicDrag)MusicVolume((int)(e.X/scale));
+        else if(dragging){SetCap((int)(e.X/scale));Invalidate();}
+        else PointerMoved(e.Location);
     }
-    protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hover=-1;Invalidate();}
     protected override void OnMouseDown(MouseEventArgs e){
         base.OnMouseDown(e);
-        int x=(int)(e.X/scale),y=(int)(e.Y/scale),hit=Hit(x,y);
+        int x=(int)(e.X/scale),y=(int)(e.Y/scale),hit=At(e.Location);
         if(e.Button!=MouseButtons.Left){menu=0;Invalidate();return;}
-        keyboard=false;
         if(ending)return;
         if(hit==81){musicDrag=true;Capture=true;MusicVolume(x);return;}
         if(hit==83){Seek(x);return;}
@@ -103,14 +95,14 @@ partial class Launcher {
     protected override void OnMouseCaptureChanged(EventArgs e){if(!Capture){dragging=false;musicDrag=false;}base.OnMouseCaptureChanged(e);}
     protected override void OnMouseWheel(MouseEventArgs e){
         base.OnMouseWheel(e);
-        if(menu==0&&active==IntPtr.Zero&&Hit((int)(e.X/scale),(int)(e.Y/scale))==41)
+        if(menu==0&&active==IntPtr.Zero&&At(e.Location)==41)
             Change(e.Delta/120);
     }
     bool Save(){
         if(active!=IntPtr.Zero||Gamma.GameWindow()!=IntPtr.Zero){
-            Toast(L("Игра запущена","Game running","En curso","Em execução","Jeu en cours"));return false;
+            Toast(L("Закрой игру и попробуй ещё раз.","Close the game and try again.","Cierra el juego e inténtalo de nuevo.","Feche o jogo e tente de novo.","Fermez le jeu, puis réessayez."));return false;
         }
-        if(!File.Exists(Gamma.Config)){Toast(L("Нужна установка","Install first","Instala primero","Instale primeiro","Installer d’abord"));return false;}
+        if(!File.Exists(Gamma.Config)){Toast(L("Нет файла настроек. Запусти установщик ещё раз.","The settings file is missing. Run Setup again.","Falta el archivo de ajustes. Ejecuta el instalador de nuevo.","Falta o arquivo de configuração. Execute o instalador de novo.","Le fichier des paramètres manque. Relancez l’installation."));return false;}
         if(s.Fingerprint()==baseline)return true;
         s.Save(Gamma.Config);
         baseline=s.Fingerprint();
@@ -123,7 +115,7 @@ partial class Launcher {
             return;
         }
         if(!File.Exists(Gamma.Game)||!File.Exists(Gamma.PathOf(@"Gamma\Assets\Gamma-PC.gdat"))){
-            Toast(L("Нет данных игры","Game data missing","Faltan datos","Faltam dados","Données absentes"));return;
+            Toast(L("Нет файлов игры. Запусти установщик ещё раз.","Game files are missing. Run Setup again.","Faltan archivos del juego. Ejecuta el instalador de nuevo.","Faltam arquivos do jogo. Execute o instalador de novo.","Des fichiers du jeu manquent. Relancez l’installation."));return;
         }
         if(!Save())return;
         BeginPlay();
@@ -144,7 +136,7 @@ partial class Launcher {
         }
         if(!Directory.Exists(path)){
             if(id!=1&&File.Exists(Gamma.Config))Directory.CreateDirectory(path);
-            else{Toast(L("Пока пусто","Empty","Vacío","Vazio","Vide"));return;}
+            else{Toast(L("Папки пока нет. Сначала запусти игру.","This folder does not exist yet. Start the game first.","La carpeta aún no existe. Inicia el juego primero.","A pasta ainda não existe. Inicie o jogo primeiro.","Ce dossier n’existe pas encore. Lancez d’abord le jeu."));return;}
         }
         Process.Start(new ProcessStartInfo(path){UseShellExecute=true});
     }
@@ -189,7 +181,7 @@ partial class Launcher {
             if(id==10){if(!proof)Play();return;}
             if(id==1||id==2||id==11){if(!proof)OpenPath(id);return;}
             if(active!=IntPtr.Zero)return;
-            if(id==3||id==30||id==31){menu=id;index=id==3?s.lang:id==30?s.screen+1:Array.IndexOf(Gamma.Order,s.scene);return;}
+            if(id==3||id==30||id==31){menu=id;index=id==3?s.lang:id==30?s.screen+1:Array.IndexOf(Gamma.Order,s.scene);focus=100+index;return;}
             if(id>=20&&id<=22)s.renderer=id-20;
             if(id==40)s.fps=Gamma.Clip(s.screen>0?Gamma.Hz[s.screen]:Gamma.desktopRate,30,240);
             if(id==42)Change(-1);
@@ -199,43 +191,58 @@ partial class Launcher {
                 Invalidate();return;
             }
             if(id==44)s.sync=!s.sync;
-            if(id==60&&!proof&&Save())Toast(L("Сохранено","Saved","Guardado","Salvo","Enregistré"));
+            if(id==60&&!proof&&Save())Toast(L("Настройки сохранены.","Settings saved.","Ajustes guardados.","Configurações salvas.","Paramètres enregistrés."));
         }catch(Exception e){
             var t=L("Не удалось выполнить действие","Could not complete the action","No se pudo completar","Não foi possível concluir","Action impossible");
             if(proof)throw;
             MessageBox.Show(this,e.Message,t,MessageBoxButtons.OK,MessageBoxIcon.Warning);
         }finally{Invalidate();}
     }
+    protected override void Press(int id){InvokeItem(id);}
+    protected override void FocusMoved(int id){if(menu!=0&&menu!=53&&id>=100)index=id-100;}
+    // Arrow keys, Home and End for the focused slider, tab row or group of choices.
+    bool Adjust(Keys k,bool fast){
+        int step=k==Keys.Left||k==Keys.Down?-1:k==Keys.Right||k==Keys.Up?1:0;
+        bool first=k==Keys.Home,last=k==Keys.End;
+        if(step==0&&!first&&!last)return false;
+        if(focus==41&&active==IntPtr.Zero)Change(first?-240:last?240:step*(fast?10:1));
+        else if(focus==81){SetVolume(first?0:last?100:s.volume+step*5);PersistAudio();}
+        else if(focus==83)SeekTo(first?0:last?1:previewTime/179.96+step*5/179.96);
+        else{
+          foreach(var group in new[]{new[]{12,16,0},new[]{20,22,0},new[]{120,125,3},new[]{130,134,0}}){
+            if(focus<group[0]||focus>group[1])continue;
+            int move=k==Keys.Up||k==Keys.Down?-step*group[2]:step;
+            int next=first?group[0]:last?group[1]:focus+move;
+            if(next!=focus&&next>=group[0]&&next<=group[1]){InvokeItem(next);FocusZone(next);}
+            return true;
+          }
+          return false;
+        }
+        return true;
+    }
     protected override bool ProcessCmdKey(ref Message m,Keys keys){
+        if(base.ProcessCmdKey(ref m,keys))return true;
         Keys k=keys&Keys.KeyCode;
         if(k==Keys.Escape){if(menu!=0){focus=menu;menu=0;Invalidate();}else if(page!=0)OpenPage(0);else Close();return true;}
-        if(k==Keys.Tab){
-            keyboard=true;
-            var all=hits.ConvertAll<int>(v=>v.id);
-            if(all.Count>0){
-                int ix=all.IndexOf(focus);
-                focus=all[(ix+(keys.HasFlag(Keys.Shift)?all.Count-1:1))%all.Count];
-                if(focus>=100)index=focus-100;Invalidate();
-            }
-            return true;
-        }
-        if(menu!=0&&menu!=53&&(k==Keys.Up||k==Keys.Down)){
-            keyboard=true;
+        if(menu!=0&&menu!=53&&(k==Keys.Up||k==Keys.Down||k==Keys.Home||k==Keys.End)){
             int n=menu==3?5:menu==30?Gamma.Width.Length+1:8;
-            do{index=(index+n+(k==Keys.Up?-1:1))%n;}while(menu==30&&index>=2&&Gamma.Hz[index-1]==0);
-            focus=100+index;Invalidate();return true;
+            bool back=k==Keys.Up||k==Keys.End;
+            if(k==Keys.Home)index=n-1;else if(k==Keys.End)index=0;
+            do{index=(index+n+(back?-1:1))%n;}while(menu==30&&index>=2&&Gamma.Hz[index-1]==0);
+            FocusZone(100+index);return true;
         }
+        if(menu==0&&keyboard&&Adjust(k,keys.HasFlag(Keys.Shift)))return true;
         if(menu==0&&page==0&&(k==Keys.Left||k==Keys.Right)){
             InvokeItem(k==Keys.Left?85:86);return true;
         }
-        if(menu==0&&page==4&&active==IntPtr.Zero&&(k==Keys.Left||k==Keys.Right||k==Keys.Add||k==Keys.Subtract)){
-            keyboard=true;focus=41;Change((k==Keys.Left||k==Keys.Subtract?-1:1)*(keys.HasFlag(Keys.Shift)?10:1));return true;
+        if(menu==0&&page==4&&!keyboard&&active==IntPtr.Zero&&(k==Keys.Left||k==Keys.Right||k==Keys.Add||k==Keys.Subtract)){
+            FocusZone(41);Change((k==Keys.Left||k==Keys.Subtract?-1:1)*(keys.HasFlag(Keys.Shift)?10:1));return true;
         }
         if(k==Keys.Enter||k==Keys.Space){
             InvokeItem(menu!=0&&menu!=53?100+index:focus);
             return true;
         }
-        return base.ProcessCmdKey(ref m,keys);
+        return false;
     }
     bool resourcesReleased;
     protected override void Dispose(bool disposing){

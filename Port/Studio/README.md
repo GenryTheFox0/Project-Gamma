@@ -9,6 +9,13 @@ This is a stand-alone update for the Beta 4 mod manager. It keeps the old Studio
 
 For your first mod, install the optional Beta 4 SDK and Python 3.10 or later. Open **SDK guide** for the English instructions. **Create mod** makes a template. Choose a new folder name in Mods, add your own assets, then use **Refresh**, **Check files** and **Enable**. The highest entry in the list wins when two mods replace the same file. **Pack ZIP** exports a mod. You can enable, disable and reorder unpacked mods without Python.
 
+| Key | Action |
+| --- | --- |
+| Tab, then Enter or Space | Move to a control and use it |
+| Up, Down, Page Up, Page Down, Home and End | Select another mod |
+| Space with no control in focus | Enable or disable the selected mod |
+| Ctrl+F, F5 and Esc | Search, refresh and clear the search |
+
 The **World editor** button opens a separate application. The language switch applies to Studio. Record-level conflict checks in [GAMMA Slots](../SDK/Slots.md) run separately from the file conflicts shown here.
 
 ## По-русски
