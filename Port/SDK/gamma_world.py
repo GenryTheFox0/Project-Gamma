@@ -21,9 +21,7 @@ SUB=Path('game/data/xenon')
 def u(data,p=0): return struct.unpack_from('>I',data,p)[0]
 
 def read_index(root):
-    path=safe(sdk.child(root,'index.ind'))
-    require(path.stat().st_size<=8<<20,'Index too large')
-    data=path.read_bytes()
+    data=g.index_bytes(root)
     require(g.sha(data) in g.BUILDS,'Unknown index')
     offsets=struct.unpack_from('>%dI'%(1+u(data)),data,4)
     groups={}

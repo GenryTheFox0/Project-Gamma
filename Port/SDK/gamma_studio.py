@@ -276,13 +276,14 @@ class Studio:
             self.book,self.rows=pair;self.filtered()
             self.write(str(len(self.rows))+'  '+kind+'  /  '+str(xenon))
         self.job(run,done)
+    @staticmethod
+    def refill(table,rows):
+        table.delete(*table.get_children())
+        for i,values in enumerate(rows):table.insert('','end',iid=str(i),values=values)
     def filtered(self):
         q=self.query.get().strip().casefold()
         self.visible=[r for r in self.rows if q in r[0].casefold() or q in ('%08x'%r[2])]
-        tree=self.table_assets
-        tree.delete(*tree.get_children())
-        for i,row in enumerate(self.visible[:600]):
-            tree.insert('','end',iid=str(i),values=(row[0],row[1],'%08X'%row[2]))
+        self.refill(self.table_assets,((row[0],row[1],'%08X'%row[2]) for row in self.visible[:600]))
         self.note.configure(text=L('Показано %d из %d. Уточни поиск.','Showing %d of %d. Refine the search.')%(min(600,len(self.visible)),len(self.visible)))
     def asset(self):
         sel=self.table_assets.selection()
@@ -315,12 +316,11 @@ class Studio:
                         (L('Синхронизация мира','Sync world edits'),self.sync)])
         self.label(t,L('Новые моды сохраняются в ModProjects. ZIP и компактные пакеты лежат в Packages.',
                       'New projects are in ModProjects. Archive packages and ZIP exports go to Packages.'),10,MUTE).pack(fill='x',pady=(12,0))
-    def install(self):
-        z=self.pick('Mod ZIP','*.zip')
-        if z:self.job(lambda:mod.install(ROOT,z,True))
-    def checkzip(self):
-        z=self.pick('Mod ZIP','*.zip')
-        if z:self.job(lambda:mod.check(z))
+    def with_zip(self,title,action,done=None):
+        z=self.pick(title,'*.zip')
+        if z:self.job(lambda:action(z),done)
+    def install(self):self.with_zip('Mod ZIP',lambda z:mod.install(ROOT,z,True))
+    def checkzip(self):self.with_zip('Mod ZIP',mod.check)
     def packet(self):
         p=self.project();x=self.current_base();out=kit.free(ROOT/'Packages',p.name+'.gslots')
         self.job(lambda:slots.make(x,p,out),lambda _:self.write(out))
@@ -375,9 +375,7 @@ class Studio:
     def details(self,event):
         sel=self.symboltable.selection()
         if sel and int(sel[0])<len(self.results):self.write(self.results[int(sel[0])][3] or self.results[int(sel[0])][1])
-    def openref(self):
-        z=self.pick('Hulk 2008 decomp','*.zip')
-        if z:self.job(lambda:kit.reference(z),self.gotref)
+    def openref(self):self.with_zip('Hulk 2008 decomp',kit.reference,self.gotref)
     def gotref(self,rows):
         self.ref=rows
         self.map={}
@@ -389,10 +387,10 @@ class Studio:
     def find(self):
         q=self.search.get().strip().lower()
         self.results=[r for r in self.ref if q in r[1].lower() or q in r[0].lower() or q in r[3].lower()]
-        t=self.symboltable;t.delete(*t.get_children())
-        for i,(addr,name,status,doc) in enumerate(self.results[:500]):
+        def shown(addr,name,status,doc):
             v=self.map.get(int(addr,16))
-            t.insert('','end',iid=str(i),values=(name,addr,'✓' if v else '—',('%08X'%v) if v else '—',status))
+            return name,addr,'✓' if v else '—',('%08X'%v) if v else '—',status
+        self.refill(self.symboltable,(shown(*row) for row in self.results[:500]))
         self.hint.configure(text='%d / %d    ·    '%(len(self.results),len(self.ref))+L('Первые 500 строк','First 500 results'))
 
 

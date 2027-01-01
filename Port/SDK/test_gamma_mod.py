@@ -84,6 +84,13 @@ class TestSDK(unittest.TestCase):
         self.cli("init",source,fail=True)
         self.assertEqual(self.marker.read_bytes(),b"synthetic marker")
 
+    def assertNoConflict(self):
+        self.assertNotIn("CONFLICT",self.cli("list","--root",self.app))
+
+    def assertRejected(self):
+        self.install(fail=True)
+        self.assertFalse((self.mods/"TestMod").exists())
+
     def test_priority_and_comments(self):
         self.archive(("game/data/example.txt",b"a"))
         self.install()
@@ -97,7 +104,7 @@ class TestSDK(unittest.TestCase):
         self.assertIn("winner=Other",self.cli("list","--root",self.app))
         self.cli("disable","TestMod","--root",self.app)
         self.assertEqual(self.order.read_bytes(),b"# priority\n# author\nOther\n")
-        self.assertNotIn("CONFLICT",self.cli("list","--root",self.app))
+        self.assertNoConflict()
 
     def test_manual_install(self):
         folder = self.mods/"Manual"/"game"
@@ -118,8 +125,7 @@ class TestSDK(unittest.TestCase):
                      "game/data/mod.sav/file.txt","game/data/mod.header/file.txt"):
             with self.subTest(name=name):
                 self.archive((name,b"oops"))
-                self.install(fail=True)
-                self.assertFalse((self.mods/"TestMod").exists())
+                self.assertRejected()
                 self.assertFalse((self.root/"escape.txt").exists())
 
     def test_block_code(self):
@@ -172,7 +178,7 @@ class TestSDK(unittest.TestCase):
         self.install()
         self.archive(("preview.png",image),("game/two.txt",b"data"),metadata=manifest("Other"))
         self.install()
-        self.assertNotIn("CONFLICT",self.cli("list","--root",self.app))
+        self.assertNoConflict()
 
     def test_hardlink_on_disk(self):
         folder = self.mods/"Manual"/"game"
@@ -203,8 +209,7 @@ class TestSDK(unittest.TestCase):
         self.install(fail=True)
         self.archive(("game/foo.txt",b"hello world"))
         self.output.write_bytes(self.output.read_bytes().replace(b"hello world",b"hello World"))
-        self.install(fail=True)
-        self.assertFalse((self.mods/"TestMod").exists())
+        self.assertRejected()
         self.assertFalse(self.order.exists())
         self.assertFalse(list(self.mods.glob(".gamma-*")))
 

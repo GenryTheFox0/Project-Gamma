@@ -854,6 +854,20 @@ def extract_texture(out: Extractor, prefix: str, archives: Archives, record: Rec
     return texture.name
 
 
+def named_archives(game: Path):
+    """Yields every archive set with the folder prefix of its output names."""
+    root = data_folder(game)
+    for archives in all_archives(game):
+        yield archives, "" if archives.folder == root else archives.folder.name + "/"
+
+
+def open_texture(archives, data: bytes):
+    """Returns a texture record and the high resolution levels that the game streams for it, or None."""
+    record = archives.groups.get("TexStreams", {}).get(crc(cstring(data, 4)[0] + "_STREAM"))
+    stream = archives.read("TexStreams", record) if record else None
+    return parse_texture(data, stream), stream
+
+
 def extract(game: Path, folder: Path, kinds: list[str], pattern: str | None, ffmpeg: str) -> int:
     out = Extractor(folder)
     root = data_folder(game)
@@ -865,8 +879,7 @@ def extract(game: Path, folder: Path, kinds: list[str], pattern: str | None, ffm
         except (AssetError, ValueError, IndexError, KeyError, struct.error, UnicodeDecodeError) as error:
             out.failed.append(f"{label}: {error}")
 
-    for archives in all_archives(game):
-        prefix = "" if archives.folder == root else archives.folder.name + "/"
+    for archives, prefix in named_archives(game):
         if "textures" in kinds:
             with ThreadPoolExecutor(max(1, (os.cpu_count() or 2) // 2)) as pool:
                 jobs = []
@@ -1020,9 +1033,7 @@ def import_texture(archive_folder: Path, key: int, path: Path, output: Path) -> 
     """Writes one replacement for each level that can be the largest one in memory."""
     source = open_archives(archive_folder)
     data = source.read("Textures", source.groups["Textures"][key])
-    streamed = source.groups.get("TexStreams", {}).get(crc(cstring(data, 4)[0] + "_STREAM"))
-    stream = source.read("TexStreams", streamed) if streamed else None
-    texture = parse_texture(data, stream)
+    texture, stream = open_texture(source, data)
     levels = texture_levels(path, texture)
     output.mkdir(parents=True, exist_ok=True)
     # The game loads small levels of a streamed texture first. Each gets a replacement that is smaller to match.
@@ -1174,9 +1185,7 @@ def stage_import(game: Path, folder: Path, mod: Path, ffmpeg: str, video_height:
 
 
 def list_assets(game: Path, kinds: list[str], pattern: str | None) -> int:
-    root = data_folder(game)
-    for archives in all_archives(game):
-        prefix = "" if archives.folder == root else archives.folder.name + "/"
+    for archives, prefix in named_archives(game):
         if "textures" in kinds:
             for name, _, data, streamed in texture_records(archives):
                 if wanted(name, pattern):
@@ -1193,7 +1202,7 @@ def list_assets(game: Path, kinds: list[str], pattern: str | None) -> int:
                 if wanted(name, pattern):
                     print(f"{prefix}audio/{name}  {len(samples)} sounds  {samples[0].codec}")
     if "movies" in kinds:
-        for path in sorted(root.glob("*movies/*.USM")):
+        for path in sorted(data_folder(game).glob("*movies/*.USM")):
             if wanted(path.stem, pattern):
                 print(f"{path.parent.name}/{path.name}  {path.stat().st_size} bytes")
     return 0
@@ -1210,9 +1219,7 @@ def verify(game: Path, limit: int) -> int:
     for record in sample(list(archives.groups["Textures"].values())):
         data = archives.read("Textures", record)
         try:
-            streamed = archives.groups["TexStreams"].get(crc(cstring(data, 4)[0] + "_STREAM"))
-            stream = archives.read("TexStreams", streamed) if streamed else None
-            texture = parse_texture(data, stream)
+            texture, stream = open_texture(archives, data)
             for i, mip in enumerate(texture.mips):
                 offsets = tile_offsets(mip, texture.block, texture.block_bytes)
                 size = mip.pitch * mip.rows * texture.block_bytes
